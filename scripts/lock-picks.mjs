@@ -16,7 +16,7 @@ function loadCore() {
   if (cut < 0) throw new Error('ไม่พบจุดตัดใน app.js');
   const React = { useState() {}, useMemo() {}, useEffect() {}, useRef() {}, createElement() {}, createContext: v => ({ v }), useContext() {} };
   // formulaName ใช้แค่ทำข้อความอธิบาย (อยู่หลังจุดตัด) → ใส่ตัวแทนไว้
-  const code = 'const formulaName = x => x;\n' + src.slice(0, cut) + '\nreturn { BASE_DRAWS, FORMULAS, F3, predict, predict3, makeDraw, keyOf, getNextDrawDate, DRAW_HOUR, DRAW_MIN };';
+  const code = 'const formulaName = x => x;\n' + src.slice(0, cut) + '\nreturn { BASE_DRAWS, FORMULAS, F3, predict, predict3, perfLucky, makeDraw, keyOf, getNextDrawDate, DRAW_HOUR, DRAW_MIN };';
   return new Function('React', 'localStorage', 'window', 'navigator', 'document', code)(React, { getItem: () => null, setItem() {} }, {}, {}, {});
 }
 
@@ -54,6 +54,27 @@ if (pk.picks.some(p => p.d === target)) {
   pk.picks.sort((a, b) => a.d.localeCompare(b.d));
   writeFileSync(PICKS, JSON.stringify(pk, null, 1) + '\n');
   console.log(`ล็อกงวด ${target}: 2 ตัว ชุด 10 = ${set.slice(0, 10).join(' ')} · +10 = ${set.slice(10).join(' ')} | 3 ตัว ชุด 10 = ${set3.slice(0, 10).join(' ')} · +10 = ${set3.slice(10).join(' ')} (ใช้ผลถึง ${latest})`);
+}
+
+// ===== ชุดลุ้นแบบ "ตามผลงานสูตร" (เลขเด่นถ่วงน้ำหนักตามผลงานย้อนหลัง 100 งวด) → picks[].perf =====
+// ล็อกครั้งเดียวต่องวด ก่อนเวลาออก · งวดที่ล็อกชุดสูตรผสมไว้แล้วจะเติมให้ถ้ายังไม่เลยเวลา · ไม่ล็อกย้อนหลัง
+{
+  const late = nowMs > drawMs - LOCK_MARGIN_MIN * 60e3;
+  const pk2 = existsSync(PICKS) ? JSON.parse(readFileSync(PICKS, 'utf8')) : null;
+  const p = pk2 && (pk2.picks || []).find(x => x.d === target);
+  if (!p) console.log(`ตามผลงานสูตร: ยังไม่มีรายการงวด ${target}`);
+  else if (p.perf) console.log(`ตามผลงานสูตร: งวด ${target} ล็อกไว้แล้ว`);
+  else if (late) console.log(`ตามผลงานสูตร: งวด ${target} เลยเวลาล็อกแล้ว`);
+  else {
+    const v = C.perfLucky(draws, kd(target));
+    const set = v.set.map(n => pad(n)), set3 = v.set3.map(n => pad(n, 3));
+    if (set.length !== 20 || new Set(set).size !== 20) throw new Error('ตามผลงานสูตร: ชุดเลข 2 ตัวไม่ครบ 20 ตัว');
+    if (set3.length !== 20 || new Set(set3).size !== 20) throw new Error('ตามผลงานสูตร: ชุดเลข 3 ตัวไม่ครบ 20 ตัว');
+    p.perf = { set, set3, at: new Date(nowMs).toISOString(), base: latest };
+    pk2.perfSince = pk2.perfSince || target;
+    writeFileSync(PICKS, JSON.stringify(pk2, null, 1) + '\n');
+    console.log(`ตามผลงานสูตร: ล็อกงวด ${target} · 2 ตัว ชุด 10 = ${set.slice(0, 10).join(' ')} | 3 ตัว ชุด 10 = ${set3.slice(0, 10).join(' ')}`);
+  }
 }
 
 // ===== สถิติสูตร: ล็อกเลข 10 ตัวแรกของทุกสูตร (2 ตัว และ 3 ตัวบน) ลง data/formulas.json =====
