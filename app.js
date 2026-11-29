@@ -6,7 +6,7 @@ const PERF_N = 100;
 const PERF_SKIP = ["random", "tips", "overlap"];
 const perfCache = {};
 function perfBT(hist, n, mode, L3) {
-    const k = [hist.length, hist[0] ? +hist[0].date : 0, n, mode, JSON.stringify(L3 == null ? null : L3)].join("|");
+    const k = [hist.length, hist[0] ? +hist[0].date : 0, n, mode, l3Key(L3)].join("|");
     if (!perfCache[k]) perfCache[k] = FORMULAS.map(f => ({ f, ...(mode === "2" ? backtest(f.id, hist, PERF_N, n) : backtest3(f.id, hist, PERF_N, n, mode, L3)) }));
     return perfCache[k];
 }
@@ -40,10 +40,11 @@ function perfRows(hist, date, n, mode, L3) {
     });
     return { rows, base, bt: bt.slice().sort((a, b) => b.pair - a.pair) };
 }
-function perfLucky(hist, date) {
-    const pick = mode => perfRows(hist, date, 20, mode, null).rows.slice(0, 20).map(r => r.n);
-    return { set: pick("2"), set3: pick("top3") };
+function perfLucky(hist, date, L3) {
+    const pick = mode => perfRows(hist, date, 20, mode, mode === "back3" ? L3 : null).rows.slice(0, 20).map(r => r.n);
+    return { set: pick("2"), set3: pick("top3"), ...(L3 ? { set3b: pick("back3") } : {}) };
 }
+function l3Key(a) { return a == null ? "" : typeof a === "object" ? Object.keys(a).length + ":" + Object.keys(a).sort().pop() : String(a); }
 const OV_GROUPS = [
     { id: "freq", name: "ความถี่", color: "#ff5ce1", ids: ["freq", "hybrid", "momentum", "ensemble"] },
     { id: "pattern", name: "รูปแบบเลข", color: "#5ff6ff", ids: ["mirror", "rood", "sumdigit"] },
@@ -96,10 +97,10 @@ function comboRows(hist, date, n, mode, L3) {
         return { ...o, ovT: A, pfT: B, lv, raw, sc: Math.round(raw * 50) };
     }).sort((x, y) => y.lv - x.lv || y.raw - x.raw || x.n - y.n);
 }
-function comboLucky(hist, date) {
-    const pick = mode => { const r = comboRows(hist, date, 20, mode, null).slice(0, 20); return { s: r.map(x => x.n), k: r.filter(x => x.lv > 0).length }; };
-    const a = pick("2"), b = pick("top3");
-    return { set: a.s, set3: b.s, k: a.k, k3: b.k };
+function comboLucky(hist, date, L3) {
+    const pick = mode => { const r = comboRows(hist, date, 20, mode, mode === "back3" ? L3 : null).slice(0, 20); return { s: r.map(x => x.n), k: r.filter(x => x.lv > 0).length }; };
+    const a = pick("2"), b = pick("top3"), c = L3 ? pick("back3") : null;
+    return { set: a.s, set3: b.s, k: a.k, k3: b.k, ...(c ? { set3b: c.s, kb: c.k } : {}) };
 }
 // ===== ชุดลุ้นแบบ "รวม 3 แบบ": โหวตจากชุด 20 ตัวของ สูตรผสม · ตามผลงาน · คัด 2 วิธี =====
 function all3Merge(lists) {
@@ -110,23 +111,25 @@ function all3Merge(lists) {
 }
 function all3Lucky(sets) {
     const a = all3Merge(sets.map(x => x && x.set)), b = all3Merge(sets.map(x => x && x.set3));
-    return { set: a.s, set3: b.s, c3: a.k3, c2: a.k2, t3: b.k3, t2: b.k2 };
+    const c = sets.some(x => x && x.set3b) ? all3Merge(sets.map(x => x && x.set3b)) : null;
+    return { set: a.s, set3: b.s, c3: a.k3, c2: a.k2, t3: b.k3, t2: b.k2, ...(c ? { set3b: c.s, b3: c.k3, b2: c.k2 } : {}) };
 }
 const APP_CREDIT={label:"Designed by",name:"Alex"},Credit=()=>React.createElement("div",{className:"flex flex-col items-center pt-7 pb-1 select-none"},React.createElement("div",{className:"h-px w-24 mb-3",style:{background:"linear-gradient(90deg,transparent,#ff00c8,#00e5ff,transparent)",boxShadow:"0 0 8px #ff00c8"}}),React.createElement("p",{className:"digi text-[10px] tracking-[0.35em] uppercase text-zinc-500"},APP_CREDIT.label),React.createElement("p",{className:"digi font-black text-[17px] tracking-[0.18em] rgb-text mt-1",style:{filter:"drop-shadow(0 0 6px rgba(255,0,200,.55)) drop-shadow(0 0 12px rgba(0,229,255,.35))"}},APP_CREDIT.name)),Disclaimer=()=>{const e=useDraws();return React.createElement(React.Fragment,null,React.createElement(Credit,null),React.createElement("p",{className:"text-[10.5px] leading-relaxed text-zinc-500 text-center px-4 pt-3 pb-2"},"ข้อมูลและตัวเลขทั้งหมดเป็นการคำนวณทางสถิติเพื่อความบันเทิงและการศึกษาความน่าจะเป็นเท่านั้น ไม่ได้การันตีผลรางวัล",React.createElement("span",{className:"block mt-1.5 text-zinc-600"},"ที่มาข้อมูลผลรางวัล: สำนักงานสลากกินแบ่งรัฐบาล (glo.or.th) รวบรวมโดย ",React.createElement("a",{href:"https://huayreview.net/stats/ten-year-data/",className:"underline"},"huayreview.net")," · CC BY 4.0",e.some(t=>t.src==="archive")?" · ข้อมูลก่อน มี.ค. 2553 จาก PPTV HD36":""," · ",fmtDate(e[e.length-1].date)," – ",fmtDate(e[0].date))))},SectionTitle=({icon:e,children:t,className:a="",right:n})=>React.createElement("div",{className:"flex items-center justify-between mb-3"},React.createElement("h2",{className:`flex items-center gap-2 font-semibold text-[15px] ${a}`},React.createElement(Icon,{name:e,size:18}),t),n),Chip=({active:e,onClick:t,children:a})=>React.createElement("button",{onClick:t,className:`shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full text-[13px] whitespace-nowrap border border-zinc-800 bg-zinc-900/60 text-zinc-400 transition ${e?"chip-active":"active:bg-zinc-800"}`},a),Ball=({value:e,c1:t,c2:a,delay:n=0,size:s})=>React.createElement("div",{className:"ball",style:{"--c1":t,"--c2":a,animationDelay:`${n}ms`,...s?{width:s,height:s}:{}}},React.createElement("span",{className:`digi font-black text-white ${String(e).length>2?"text-xl tracking-tight":"text-2xl"}`,style:{textShadow:"0 0 8px rgba(255,255,255,.9), 0 2px 4px rgba(0,0,0,.6)"}},e));
 // ===== ชุดลุ้น 10 / 20 ตัว (ล็อกก่อนผลออกทุกงวด) + นับผลอัตโนมัติ + สกอร์บอร์ด =====
-const luckyTargetStore = createStore("numora.luckyTarget.v1", "bottom");
+const luckyTargetStore = createStore("numora.luckyTarget.v1", "either");
 const luckyPicksStore = createStore("numora.luckyPicks.v1", null);
 const luckySrcStore = createStore("numora.luckySrc.v1", "mix");
-const LUCKY_TARGETS = [{ id: "bottom", label: "2 ตัวล่าง" }, { id: "top", label: "2 ตัวบน" }, { id: "either", label: "บนหรือล่าง" }, { id: "top3", label: "3 ตัวบน" }];
-const luckyPick = (hist, date) => ({ set: predict("ensemble", hist, date, 20).pairs.map(p => p.n), set3: predict3("ensemble", hist, date, 20, "top3", null).pairs.map(p => p.n) });
+const LUCKY_TARGETS = [{ id: "either", label: "2 ตัว บน/ล่าง" }, { id: "top3", label: "3 ตัวบน" }, { id: "back3", label: "3 ตัวท้าย" }];
+const luckyPick = (hist, date, L3) => ({ set: predict("ensemble", hist, date, 20).pairs.map(p => p.n), set3: predict3("ensemble", hist, date, 20, "top3", null).pairs.map(p => p.n), ...(L3 ? { set3b: predict3("ensemble", hist, date, 20, "back3", L3).pairs.map(p => p.n) } : {}) });
 const luckyTop3 = d => +d.first.slice(3);
-const luckySetOf = (p, t, src) => { const q = src === "perf" ? p && p.perf : src === "combo" ? p && p.combo : src === "all3" ? p && p.all3 : p; return !q ? [] : t === "top3" ? (q.set3 || []) : (q.set || []); };
-const luckyHit = (set, d, t, k) => {
+const luckySetOf = (p, t, src) => { const q = src === "perf" ? p && p.perf : src === "combo" ? p && p.combo : src === "all3" ? p && p.all3 : p; return !q ? [] : t === "top3" ? (q.set3 || []) : t === "back3" ? (q.set3b || []) : (q.set || []); };
+const luckyHit = (set, d, t, k, L3) => {
     const s = set.slice(0, k);
+    if (t === "back3") { const b = L3 && L3[keyOf(d.date)]; return !!b && s.some(n => b.includes(n)); }
     if (t === "top3") return s.includes(luckyTop3(d));
     return t === "top" ? s.includes(d.top) : t === "bottom" ? s.includes(d.bottom) : s.includes(d.top) || s.includes(d.bottom);
 };
-const luckyBase = (t, k) => t === "top3" ? k / 10 : t === "either" ? 100 * (1 - Math.pow(1 - k / 100, 2)) : k;
+const luckyBase = (t, k) => t === "back3" ? 100 * (1 - Math.pow(1 - k / 1000, 2)) : t === "top3" ? k / 10 : t === "either" ? 100 * (1 - Math.pow(1 - k / 100, 2)) : k;
 const luckyTime = iso => {
     const d = new Date(iso);
     return `${d.getDate()} ${TH_MONTH[d.getMonth()]} ${pad2(d.getHours())}:${pad2(d.getMinutes())} น.`;
@@ -134,7 +137,7 @@ const luckyTime = iso => {
 async function loadLuckyPicks() {
     const j = await fetchJSON(`./data/picks.json?t=${Date.now()}`);
     if (!j || !Array.isArray(j.picks)) throw new Error("bad picks file");
-    const picks = j.picks.filter(p => p && /^\d{8}$/.test(p.d) && Array.isArray(p.set) && p.set.length === 20).map(p => ({ d: p.d, set: p.set.map(Number), set3: Array.isArray(p.set3) && p.set3.length === 20 ? p.set3.map(Number) : null, at: p.at, base: p.base, perf: p.perf && Array.isArray(p.perf.set) && p.perf.set.length === 20 ? { set: p.perf.set.map(Number), set3: Array.isArray(p.perf.set3) && p.perf.set3.length === 20 ? p.perf.set3.map(Number) : null, at: p.perf.at, base: p.perf.base } : null, combo: p.combo && Array.isArray(p.combo.set) && p.combo.set.length === 20 ? { set: p.combo.set.map(Number), set3: Array.isArray(p.combo.set3) && p.combo.set3.length === 20 ? p.combo.set3.map(Number) : null, k: +p.combo.k || 0, k3: +p.combo.k3 || 0, at: p.combo.at, base: p.combo.base } : null, all3: p.all3 && Array.isArray(p.all3.set) && p.all3.set.length === 20 ? { set: p.all3.set.map(Number), set3: Array.isArray(p.all3.set3) && p.all3.set3.length === 20 ? p.all3.set3.map(Number) : null, c3: +p.all3.c3 || 0, c2: +p.all3.c2 || 0, t3: +p.all3.t3 || 0, t2: +p.all3.t2 || 0, at: p.all3.at, base: p.all3.base } : null }));
+    const picks = j.picks.filter(p => p && /^\d{8}$/.test(p.d) && Array.isArray(p.set) && p.set.length === 20).map(p => ({ d: p.d, set: p.set.map(Number), set3: Array.isArray(p.set3) && p.set3.length === 20 ? p.set3.map(Number) : null, set3b: Array.isArray(p.set3b) && p.set3b.length === 20 ? p.set3b.map(Number) : null, at: p.at, base: p.base, perf: p.perf && Array.isArray(p.perf.set) && p.perf.set.length === 20 ? { set: p.perf.set.map(Number), set3: Array.isArray(p.perf.set3) && p.perf.set3.length === 20 ? p.perf.set3.map(Number) : null, set3b: Array.isArray(p.perf.set3b) && p.perf.set3b.length === 20 ? p.perf.set3b.map(Number) : null, kb: +p.perf.kb || 0, b3: +p.perf.b3 || 0, b2: +p.perf.b2 || 0, at: p.perf.at, base: p.perf.base } : null, combo: p.combo && Array.isArray(p.combo.set) && p.combo.set.length === 20 ? { set: p.combo.set.map(Number), set3: Array.isArray(p.combo.set3) && p.combo.set3.length === 20 ? p.combo.set3.map(Number) : null, set3b: Array.isArray(p.combo.set3b) && p.combo.set3b.length === 20 ? p.combo.set3b.map(Number) : null, kb: +p.combo.kb || 0, b3: +p.combo.b3 || 0, b2: +p.combo.b2 || 0, k: +p.combo.k || 0, k3: +p.combo.k3 || 0, at: p.combo.at, base: p.combo.base } : null, all3: p.all3 && Array.isArray(p.all3.set) && p.all3.set.length === 20 ? { set: p.all3.set.map(Number), set3: Array.isArray(p.all3.set3) && p.all3.set3.length === 20 ? p.all3.set3.map(Number) : null, set3b: Array.isArray(p.all3.set3b) && p.all3.set3b.length === 20 ? p.all3.set3b.map(Number) : null, kb: +p.all3.kb || 0, b3: +p.all3.b3 || 0, b2: +p.all3.b2 || 0, c3: +p.all3.c3 || 0, c2: +p.all3.c2 || 0, t3: +p.all3.t3 || 0, t2: +p.all3.t2 || 0, at: p.all3.at, base: p.all3.base } : null }));
     const v = { since: j.since || (picks[0] && picks[0].d) || null, perfSince: j.perfSince || null, comboSince: j.comboSince || null, all3Since: j.all3Since || null, picks };
     luckyPicksStore.set(v);
     return v;
@@ -273,7 +276,10 @@ function LuckySetsCard() {
     const draws = useDraws();
     const next = useNextDraw();
     const nk = keyOf(next);
-    const [t, setT] = useStore(luckyTargetStore);
+    const [t0, setT] = useStore(luckyTargetStore);
+    const t = LUCKY_TARGETS.some(x => x.id === t0) ? t0 : "either";
+    const T3 = t === "top3" || t === "back3";
+    const L3 = LUCKY_TARGETS.some(x => x.id === "back3") && typeof useLast3 === "function" ? useLast3() : null;
     const [src, setSrc] = useStore(luckySrcStore);
     const [data] = useStore(luckyPicksStore);
     const [err, setErr] = useState(false);
@@ -288,44 +294,46 @@ function LuckySetsCard() {
     }, [latestKey]);
     const picks = data ? data.picks : [];
     const locked = picks.find(p => p.d === nk);
-    const preview = useMemo(() => locked ? null : luckyPick(draws, next), [locked ? 1 : 0, latestKey, nk]);
-    const lk = src === "mix" ? locked : (locked && locked[src]) || null;
+    const needPrev = !locked || (t === "back3" && !locked.set3b);
+    const preview = useMemo(() => needPrev ? luckyPick(draws, next, L3) : null, [needPrev ? 1 : 0, latestKey, nk, L3 ? 1 : 0]);
+    const lk = src === "mix" ? (needPrev ? null : locked) : (locked && locked[src] && (t !== "back3" || locked[src].set3b) ? locked[src] : null);
     const [perfPrev, setPerfPrev] = useState(null);
     useEffect(() => {
         if (src === "mix" || lk) return;
         let alive = true;
-        const tm = setTimeout(() => { let v = null; try { v = src === "all3" ? all3Lucky([locked ? { set: locked.set, set3: locked.set3 } : luckyPick(draws, next), (locked && locked.perf) || perfLucky(draws, next), (locked && locked.combo) || comboLucky(draws, next)]) : (src === "combo" ? comboLucky : perfLucky)(draws, next); } catch (er) { v = null; } alive && setPerfPrev({ k: src + latestKey + nk, v }); }, 60);
+        const tm = setTimeout(() => { let v = null; try { const okL = o => o && (t !== "back3" || o.set3b) ? o : null; v = src === "all3" ? all3Lucky([needPrev ? preview : locked, okL(locked && locked.perf) || perfLucky(draws, next, L3), okL(locked && locked.combo) || comboLucky(draws, next, L3)]) : (src === "combo" ? comboLucky : perfLucky)(draws, next, L3); } catch (er) { v = null; } alive && setPerfPrev({ k: src + latestKey + nk + (L3 ? 1 : 0), v }); }, 60);
         return () => { alive = false; clearTimeout(tm); };
-    }, [src, lk ? 1 : 0, latestKey, nk]);
-    const perfP = perfPrev && perfPrev.k === src + latestKey + nk ? perfPrev.v : null;
+    }, [src, lk ? 1 : 0, latestKey, nk, L3 ? 1 : 0, needPrev ? 1 : 0]);
+    const perfP = perfPrev && perfPrev.k === src + latestKey + nk + (L3 ? 1 : 0) ? perfPrev.v : null;
     const curX = src === "mix" ? null : lk || perfP;
-    const set = src === "mix" ? luckySetOf(locked || preview, t) : curX ? luckySetOf({ [src]: curX }, t, src) : [];
-    const passK = src === "combo" && curX ? (t === "top3" ? curX.k3 : curX.k) || 0 : 0;
-    const g3 = src === "all3" && curX ? (t === "top3" ? curX.t3 : curX.c3) || 0 : passK;
-    const g2 = src === "all3" && curX ? g3 + ((t === "top3" ? curX.t2 : curX.c2) || 0) : g3;
+    const set = src === "mix" ? luckySetOf(needPrev ? preview : locked, t) : curX ? luckySetOf({ [src]: curX }, t, src) : [];
+    const passK = src === "combo" && curX ? (t === "top3" ? curX.k3 : t === "back3" ? curX.kb : curX.k) || 0 : 0;
+    const g3 = src === "all3" && curX ? (t === "top3" ? curX.t3 : t === "back3" ? curX.b3 : curX.c3) || 0 : passK;
+    const g2 = src === "all3" && curX ? g3 + ((t === "top3" ? curX.t2 : t === "back3" ? curX.b2 : curX.c2) || 0) : g3;
     const mark = (el, i) => i < g2 ? React.createElement("div", { key: "m" + i, className: "rounded-lg", style: { boxShadow: i < g3 ? "0 0 0 1.5px #fde68a, 0 0 10px rgba(253,230,138,.35)" : "0 0 0 1.5px #5ff6ff, 0 0 10px rgba(0,229,255,.3)" } }, el) : el;
     const sinceK = src === "mix" ? data && data.since : data && data[src + "Since"];
-    const cmp = useMemo(() => [["mix", "สูตรผสม"], ["perf", "ตามผลงาน"], ["combo", "คัด 2 วิธี"], ["all3", "รวม 3 แบบ"]].map(([id, lb]) => { const rs = picks.filter(p => byKeyAll[p.d] && luckySetOf(p, t, id).length === 20); const h = k => rs.filter(p => luckyHit(luckySetOf(p, t, id), byKeyAll[p.d], t, k)).length; return { id, lb, n: rs.length, a10: h(10), a20: h(20) }; }), [picks, draws, t]);
+    const cmp = useMemo(() => [["mix", "สูตรผสม"], ["perf", "ตามผลงาน"], ["combo", "คัด 2 วิธี"], ["all3", "รวม 3 แบบ"]].map(([id, lb]) => { const rs = picks.filter(p => byKeyAll[p.d] && (t !== "back3" || (L3 && L3[p.d])) && luckySetOf(p, t, id).length === 20); const h = k => rs.filter(p => luckyHit(luckySetOf(p, t, id), byKeyAll[p.d], t, k, L3)).length; return { id, lb, n: rs.length, a10: h(10), a20: h(20) }; }), [picks, draws, t, L3]);
     const byKey = byKeyAll;
     const byKeyX = useMemo(() => { const m = {}; draws.forEach(d => { m[keyOf(d.date)] = d; }); return m; }, [draws]);
     const sc = useMemo(() => {
-        const res = picks.filter(p => byKey[p.d] && luckySetOf(p, t, src).length === 20).map(p => ({ p, d: byKey[p.d], h10: luckyHit(luckySetOf(p, t, src), byKey[p.d], t, 10), h20: luckyHit(luckySetOf(p, t, src), byKey[p.d], t, 20) })).reverse();
+        const res = picks.filter(p => byKey[p.d] && (t !== "back3" || (L3 && L3[p.d])) && luckySetOf(p, t, src).length === 20).map(p => ({ p, d: byKey[p.d], h10: luckyHit(luckySetOf(p, t, src), byKey[p.d], t, 10, L3), h20: luckyHit(luckySetOf(p, t, src), byKey[p.d], t, 20, L3) })).reverse();
         const n = res.length, c10 = res.filter(r => r.h10).length, c20 = res.filter(r => r.h20).length;
         let cur = 0; for (const r of res) { if (r.h20) cur++; else break; }
         let best = 0, run = 0; for (const r of [...res].reverse()) { run = r.h20 ? run + 1 : 0; best = Math.max(best, run); }
         return { res, n, c10, c20, p10: n ? 100 * c10 / n : 0, p20: n ? 100 * c20 / n : 0, cur, best };
-    }, [picks, byKey, t, src]);
+    }, [picks, byKey, t, src, L3]);
     const pending = picks.filter(p => !byKey[p.d] && p.d >= keyOf(draws[0].date) && luckySetOf(p, t, src).length === 20).reverse();
     const b10 = luckyBase(t, 10), b20 = luckyBase(t, 20);
-    const dec = t === "top3" ? 1 : 0;
+    const dec = T3 ? 1 : 0;
     const tLabel = (LUCKY_TARGETS.find(x => x.id === t) || LUCKY_TARGETS[0]).label;
     const timeStr = `${pad2(DRAW_HOUR)}:${pad2(DRAW_MIN)} น.`;
-    const fmtN = n => t === "top3" ? pad3(n) : pad2(n);
-    const numBox = (n, strong, hit) => React.createElement("div", { key: n, className: `digi text-center rounded-lg py-1.5 ${t === "top3" ? "text-[15px]" : "text-[17px]"} border ${hit ? "text-zinc-950 bg-emerald-300 border-emerald-300" : strong ? "text-fuchsia-200 border-fuchsia-400/50 bg-fuchsia-500/10" : "text-cyan-200/90 border-cyan-400/30 bg-cyan-500/5"}`, style: strong && !hit ? { boxShadow: "0 0 10px rgba(255,0,200,.15) inset" } : null }, fmtN(n));
-    const resultOf = d => t === "top3" ? pad3(luckyTop3(d)) : t === "top" ? pad2(d.top) : t === "bottom" ? pad2(d.bottom) : `${pad2(d.top)} / ${pad2(d.bottom)}`;
-    const hitNums = d => t === "top3" ? [luckyTop3(d)] : t === "top" ? [d.top] : t === "bottom" ? [d.bottom] : [d.top, d.bottom];
+    const fmtN = n => T3 ? pad3(n) : pad2(n);
+    const numBox = (n, strong, hit) => React.createElement("div", { key: n, className: `digi text-center rounded-lg py-1.5 ${T3 ? "text-[15px]" : "text-[17px]"} border ${hit ? "text-zinc-950 bg-emerald-300 border-emerald-300" : strong ? "text-fuchsia-200 border-fuchsia-400/50 bg-fuchsia-500/10" : "text-cyan-200/90 border-cyan-400/30 bg-cyan-500/5"}`, style: strong && !hit ? { boxShadow: "0 0 10px rgba(255,0,200,.15) inset" } : null }, fmtN(n));
+    const resultOf = d => t === "back3" ? ((L3 && L3[keyOf(d.date)]) || []).map(pad3).join(" / ") : t === "top3" ? pad3(luckyTop3(d)) : t === "top" ? pad2(d.top) : t === "bottom" ? pad2(d.bottom) : `${pad2(d.top)} / ${pad2(d.bottom)}`;
+    const hitNums = d => t === "back3" ? ((L3 && L3[keyOf(d.date)]) || []) : t === "top3" ? [luckyTop3(d)] : t === "top" ? [d.top] : t === "bottom" ? [d.bottom] : [d.top, d.bottom];
     const pill = (txt, cls) => React.createElement("span", { className: `text-[10.5px] rounded-full px-2 py-0.5 border ${cls}` }, txt);
-    const badge = r => r.h10 ? pill("ถูกชุด 10", "text-emerald-300 border-emerald-400/40 bg-emerald-500/10") : r.h20 ? pill("ถูกชุด 20", "text-cyan-300 border-cyan-400/40 bg-cyan-500/10") : pill("ไม่ถูก", "text-zinc-500 border-zinc-700");
+    const whereOf = r => { if (t !== "either") return ""; const s2 = luckySetOf(r.p, t, src).slice(0, r.h10 ? 10 : 20); const a2 = s2.includes(r.d.top), b2 = s2.includes(r.d.bottom); return a2 && b2 ? " · บน+ล่าง" : a2 ? " · บน" : b2 ? " · ล่าง" : ""; };
+    const badge = r => r.h10 ? pill("ถูกชุด 10" + whereOf(r), "text-emerald-300 border-emerald-400/40 bg-emerald-500/10") : r.h20 ? pill("ถูกชุด 20" + whereOf(r), "text-cyan-300 border-cyan-400/40 bg-cyan-500/10") : pill("ไม่ถูก", "text-zinc-500 border-zinc-700");
     const stat = (label, val, sub) => React.createElement("div", { className: "rounded-xl bg-zinc-900/60 border border-zinc-800 px-3 py-2" }, React.createElement("p", { className: "text-[10.5px] text-zinc-500" }, label), React.createElement("p", { className: "digi text-[18px] text-zinc-100" }, val), sub && React.createElement("p", { className: "text-[10px] text-zinc-500" }, sub));
     const shown = showAll ? sc.res : sc.res.slice(0, 10);
     return React.createElement("div", { className: "glass rounded-2xl p-4 fade-in", style: { boxShadow: "0 0 0 1px rgba(255,0,200,.18), 0 0 26px rgba(255,0,200,.06)" } },
@@ -333,22 +341,22 @@ function LuckySetsCard() {
         React.createElement("div", { className: "grid grid-cols-2 gap-1.5 mb-2" }, [["mix", "สูตรผสม"], ["perf", "ตามผลงาน"], ["combo", "คัด 2 วิธี"], ["all3", "รวม 3 แบบ"]].map(([id, lb]) => React.createElement("button", { key: id, onClick: () => setSrc(id), className: `rounded-xl py-2 text-[13px] border transition ${src === id ? "chip-active" : "border-zinc-800 bg-zinc-900/60 text-zinc-400 active:bg-zinc-800"}` }, lb))),
         lk ? React.createElement("p", { className: "flex items-center gap-1.5 text-[11.5px] text-emerald-300 mb-3" }, React.createElement(Icon, { name: "Lock", size: 13 }), "ล็อกแล้วเมื่อ ", luckyTime(lk.at), " · ใช้ผลถึงงวด ", fmtKey(lk.base), " · เปลี่ยนไม่ได้")
             : React.createElement("p", { className: "flex items-start gap-1.5 text-[11.5px] text-amber-300/90 mb-3 leading-snug" }, React.createElement(Icon, { name: "Clock", size: 13, className: "mt-0.5 shrink-0" }), err && !data ? "ยังโหลดรายการล็อกไม่ได้ · " : "", "ยังไม่ล็อก ระบบจะล็อกให้เองภายในเที่ยงคืนก่อนวันออกรางวัล", " · ชุดด้านล่างเป็นตัวอย่างจากข้อมูลตอนนี้ ยังไม่นับคะแนน"),
-        React.createElement("div", { className: "grid grid-cols-4 gap-1.5 mb-3" }, LUCKY_TARGETS.map(x => React.createElement("button", { key: x.id, onClick: () => setT(x.id), className: `rounded-xl py-1.5 text-[12.5px] border transition ${t === x.id ? "chip-active" : "border-zinc-800 bg-zinc-900/60 text-zinc-400 active:bg-zinc-800"}` }, x.label))),
-        React.createElement("p", { className: "text-[12px] text-zinc-400 mb-1.5" }, "ชุด 10 ตัว ", React.createElement("span", { className: "text-zinc-500" }, "· โอกาสราว ", b10.toFixed(t === "top3" ? 1 : 0), "% ต่องวด")),
+        React.createElement("div", { className: `grid ${LUCKY_TARGETS.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-1.5 mb-3` }, LUCKY_TARGETS.map(x => React.createElement("button", { key: x.id, onClick: () => setT(x.id), className: `rounded-xl py-1.5 text-[12.5px] border transition ${t === x.id ? "chip-active" : "border-zinc-800 bg-zinc-900/60 text-zinc-400 active:bg-zinc-800"}` }, x.label))),
+        React.createElement("p", { className: "text-[12px] text-zinc-400 mb-1.5" }, "ชุด 10 ตัว ", React.createElement("span", { className: "text-zinc-500" }, "· โอกาสราว ", b10.toFixed(T3 ? 1 : 0), "% ต่องวด")),
         set.length < 20 ? React.createElement("p", { className: "text-[12.5px] text-zinc-400 rounded-xl bg-zinc-900/60 border border-zinc-800 px-3 py-3 mb-3" }, "กำลังทดสอบผลงานทุกสูตรย้อนหลัง ", PERF_N, " งวด เพื่อคัดเลข...") : null,
         React.createElement("div", { className: "grid grid-cols-5 gap-1.5 mb-3" }, set.slice(0, 10).map((n, i) => mark(numBox(n, true), i))),
-        React.createElement("p", { className: "text-[12px] text-zinc-400 mb-1.5" }, "ชุด 20 ตัว = ชุด 10 ข้างต้น + อีก 10 ตัวนี้ ", React.createElement("span", { className: "text-zinc-500" }, "· โอกาสราว ", b20.toFixed(t === "top3" ? 1 : 0), "% ต่องวด")),
+        React.createElement("p", { className: "text-[12px] text-zinc-400 mb-1.5" }, "ชุด 20 ตัว = ชุด 10 ข้างต้น + อีก 10 ตัวนี้ ", React.createElement("span", { className: "text-zinc-500" }, "· โอกาสราว ", b20.toFixed(T3 ? 1 : 0), "% ต่องวด")),
         React.createElement("div", { className: "grid grid-cols-5 gap-1.5" }, set.slice(10, 20).map((n, i) => mark(numBox(n, false), i + 10))),
         React.createElement(ShareBar, { text: () => `🎯 ชุดลุ้นงวด ${fmtDate(next)} · ${tLabel} · ${{ mix: "สูตรผสม", perf: "ตามผลงานสูตร", combo: "คัด 2 วิธี", all3: "รวม 3 แบบ" }[src]}\nชุด 10 ตัว: ${shareNums(set.slice(0, 10), fmtN)}\nเพิ่มอีก 10 (ชุด 20): ${shareNums(set.slice(10, 20), fmtN)}` }),
-        React.createElement("p", { className: "text-[11px] text-zinc-500 mt-2 leading-snug" }, src === "all3" ? `รวมชุด 20 ตัวของ สูตรผสม · ตามผลงาน · คัด 2 วิธี มาโหวต · กรอบทอง = อยู่ครบ 3 ชุด (${g3} ตัว) · กรอบฟ้า = อยู่ 2 ชุด (${g2 - g3} ตัว) · ที่เหลือเติมจากอันดับดีที่สุด · ระบบล็อกก่อนผลออกทุกงวด แล้วตรวจผลให้เอง` : src === "combo" ? `คัดเลขที่ติดอันดับดีทั้งใน "เลขที่ตรงกันในหลายสูตร" และ "เลขเด่นจากผลงานสูตร" (💎 ก่อน แล้ว ⭐) ถ้าไม่ครบ 20 ตัวเติมด้วยคะแนนรวมของ 2 วิธี · กรอบทอง = ผ่านทั้ง 2 วิธี (${passK} ตัว) · ไม่รวมเลขสำนักดัง · ระบบล็อกก่อนผลออกทุกงวด แล้วตรวจผลให้เอง` : src === "perf" ? `เลือกจากเลขเด่นตามผลงานสูตร: ถ่วงน้ำหนักแต่ละสูตรตามผลงานย้อนหลัง ${PERF_N} งวด (ไม่รวมสุ่มล้วน) · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เอง · ผลงานในอดีตไม่รับประกันงวดหน้า` : t === "top3" ? "3 ตัวบน = 3 ตัวท้ายของรางวัลที่ 1 · เลือกด้วยสูตรผสมผสาน 3 ตัว · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เองเมื่อผลออก" : "2 ตัวบน = 2 ตัวท้ายของรางวัลที่ 1 · เลือกด้วยสูตรผสมผสาน (รวมคะแนนทุกสูตร) · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เองเมื่อผลออก"),
+        React.createElement("p", { className: "text-[11px] text-zinc-500 mt-2 leading-snug" }, src === "all3" ? `รวมชุด 20 ตัวของ สูตรผสม · ตามผลงาน · คัด 2 วิธี มาโหวต · กรอบทอง = อยู่ครบ 3 ชุด (${g3} ตัว) · กรอบฟ้า = อยู่ 2 ชุด (${g2 - g3} ตัว) · ที่เหลือเติมจากอันดับดีที่สุด · ระบบล็อกก่อนผลออกทุกงวด แล้วตรวจผลให้เอง` : src === "combo" ? `คัดเลขที่ติดอันดับดีทั้งใน "เลขที่ตรงกันในหลายสูตร" และ "เลขเด่นจากผลงานสูตร" (💎 ก่อน แล้ว ⭐) ถ้าไม่ครบ 20 ตัวเติมด้วยคะแนนรวมของ 2 วิธี · กรอบทอง = ผ่านทั้ง 2 วิธี (${passK} ตัว) · ไม่รวมเลขสำนักดัง · ระบบล็อกก่อนผลออกทุกงวด แล้วตรวจผลให้เอง` : src === "perf" ? `เลือกจากเลขเด่นตามผลงานสูตร: ถ่วงน้ำหนักแต่ละสูตรตามผลงานย้อนหลัง ${PERF_N} งวด (ไม่รวมสุ่มล้วน) · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เอง · ผลงานในอดีตไม่รับประกันงวดหน้า` : t === "back3" ? "3 ตัวท้าย = เลขท้าย 3 ตัว (ออก 2 รางวัลต่องวด ตรงตัวใดตัวหนึ่งก็นับถูก) · เลือกด้วยสูตรผสมผสาน 3 ตัว · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เอง" : t === "top3" ? "3 ตัวบน = 3 ตัวท้ายของรางวัลที่ 1 · เลือกด้วยสูตรผสมผสาน 3 ตัว · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เองเมื่อผลออก" : "2 ตัวบน = 2 ตัวท้ายของรางวัลที่ 1 · เลือกด้วยสูตรผสมผสาน (รวมคะแนนทุกสูตร) · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เองเมื่อผลออก"),
         React.createElement("div", { className: "mt-4 pt-3 border-t border-zinc-800/80" },
             React.createElement("div", { className: "flex items-center justify-between mb-2" }, React.createElement("h3", { className: "text-[13.5px] font-semibold text-zinc-200 flex items-center gap-1.5" }, React.createElement(Icon, { name: "Trophy", size: 15, className: "text-yellow-300" }), "สกอร์บอร์ด"), React.createElement("span", { className: "text-[11px] text-zinc-500" }, sinceK ? `เริ่มนับ ${fmtKey(sinceK)} · ${tLabel}` : tLabel)),
             sc.n === 0 ? React.createElement("p", { className: "text-[12.5px] text-zinc-400 rounded-xl bg-zinc-900/60 border border-zinc-800 px-3 py-3 leading-snug" }, src !== "mix" ? "แบบนี้เริ่มนับตั้งแต่งวดแรกที่ล็อก · ยังไม่มีงวดที่ตรวจผล" : "ยังไม่มีงวดที่ตรวจผล · งวดแรกจะนับหลังผลออกบ่ายวันออกรางวัลของงวดที่ล็อกไว้") : React.createElement(React.Fragment, null,
                 React.createElement("div", { className: "space-y-2 mb-2" }, [[10, sc.c10, sc.p10, b10], [20, sc.c20, sc.p20, b20]].map(([k, c, p, b]) => React.createElement("div", { key: k, className: "rounded-xl bg-zinc-900/60 border border-zinc-800 px-3 py-2" },
                     React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("span", { className: "text-[12.5px] text-zinc-300" }, "ชุด ", k, " ตัว: ถูก ", React.createElement("b", { className: "digi text-zinc-100" }, c), " / ", sc.n, " งวด"), React.createElement(LuckyVerdict, { p, base: b, n: sc.n })),
                     React.createElement("div", { className: "relative h-2 mt-2 rounded-full bg-zinc-800 overflow-hidden" }, React.createElement("div", { className: "absolute inset-y-0 left-0 rounded-full", style: { width: `${Math.min(100, p)}%`, background: k === 10 ? "linear-gradient(90deg,#ff00c8,#aa00ff)" : "linear-gradient(90deg,#00e5ff,#0091ff)" } }), React.createElement("div", { className: "absolute inset-y-0 w-0.5 bg-yellow-300", style: { left: `${Math.min(100, b)}%` } })),
-                    React.createElement("p", { className: "text-[10.5px] text-zinc-500 mt-1" }, "ของเรา ", p.toFixed(t === "top3" ? 1 : 0), "% · เส้นเหลือง = เกณฑ์สุ่ม ", b.toFixed(t === "top3" ? 1 : 0), "%")))),
-                React.createElement("div", { className: "grid grid-cols-3 gap-1.5 mb-3" }, stat("ลุ้นแล้ว", sc.n, "งวด"), stat("ถูกติดกันตอนนี้", sc.cur, "งวด (ชุด 20)"), stat("ติดกันสูงสุด", sc.best, "งวด (ชุด 20)"))),
+                    React.createElement("p", { className: "text-[10.5px] text-zinc-500 mt-1" }, "ของเรา ", p.toFixed(T3 ? 1 : 0), "% · เส้นเหลือง = เกณฑ์สุ่ม ", b.toFixed(T3 ? 1 : 0), "%")))),
+                React.createElement("div", { className: "grid grid-cols-3 gap-1.5 mb-3" }, stat("ลุ้นแล้ว", sc.n, "งวด"), stat("ถูกติดกันตอนนี้", sc.cur, "งวด (ชุด 20)"), stat("ติดกันสูงสุด", sc.best, "งวด (ชุด 20)")), t === "either" && React.createElement("p", { className: "text-[11px] text-zinc-500 mb-3" }, "ชุด 20: ถูก 2 ตัวบน ", sc.res.filter(r => luckySetOf(r.p, t, src).includes(r.d.top)).length, " งวด · ถูก 2 ตัวล่าง ", sc.res.filter(r => luckySetOf(r.p, t, src).includes(r.d.bottom)).length, " งวด")),
             React.createElement("div", { className: "rounded-xl border border-emerald-400/25 bg-emerald-500/5 px-3 py-2 mb-3" },
                 React.createElement("p", { className: "text-[12px] text-emerald-200 mb-1" }, "เทียบ 4 แบบ (ถูกกี่ % ของงวดที่ล็อกไว้)"),
                 React.createElement("div", { className: "grid grid-cols-[1fr_auto_auto_auto] gap-x-3 gap-y-0.5 text-[11.5px] items-center" },
@@ -363,7 +371,7 @@ function LuckySetsCard() {
                         React.createElement("span", { className: "text-[11.5px] text-zinc-400 w-[86px] shrink-0" }, fmtKey(r.p.d)),
                         React.createElement("span", { className: "digi text-[15px] text-zinc-100 flex-1" }, resultOf(r.d)),
                         badge(r)),
-                    open === r.p.d && React.createElement("div", { className: `px-3 pb-2 grid ${t === "top3" ? "grid-cols-5" : "grid-cols-10"} gap-1` }, luckySetOf(r.p, t, src).map((n, i) => React.createElement("span", { key: n, className: `digi text-center rounded text-[12px] py-0.5 border ${hitNums(r.d).includes(n) ? "text-zinc-950 bg-emerald-300 border-emerald-300" : i < 10 ? "text-fuchsia-200 border-fuchsia-400/40" : "text-cyan-200/90 border-cyan-400/30"}` }, fmtN(n))))))),
+                    open === r.p.d && React.createElement("div", { className: `px-3 pb-2 grid ${T3 ? "grid-cols-5" : "grid-cols-10"} gap-1` }, luckySetOf(r.p, t, src).map((n, i) => React.createElement("span", { key: n, className: `digi text-center rounded text-[12px] py-0.5 border ${hitNums(r.d).includes(n) ? "text-zinc-950 bg-emerald-300 border-emerald-300" : i < 10 ? "text-fuchsia-200 border-fuchsia-400/40" : "text-cyan-200/90 border-cyan-400/30"}` }, fmtN(n))))))),
             sc.res.length > 10 && React.createElement("button", { onClick: () => setShowAll(v => !v), className: "w-full mt-2 rounded-xl py-1.5 text-[12px] border border-zinc-800 text-zinc-400 active:bg-zinc-800" }, showAll ? "ย่อ" : `ดูทั้ง ${sc.res.length} งวด`)));
 }
 
@@ -1075,7 +1083,7 @@ function perfShareText(rows, count, mode, date) {
 function PerfPickCard({ count: e, mode: t = "2", L3: a }) {
     const n = useDraws();
     const s = useNextDraw();
-    const key = `${n.length}|${n[0] ? +n[0].date : 0}|${keyOf(s)}|${e}|${t}|${JSON.stringify(a == null ? null : a)}`;
+    const key = `${n.length}|${n[0] ? +n[0].date : 0}|${keyOf(s)}|${e}|${t}|${l3Key(a)}`;
     const [res, setRes] = useState(null);
     const [all, setAll] = useState(false);
     const [openN, setOpenN] = useState(null);
@@ -1141,7 +1149,7 @@ function comboShareText(rows, count, mode, date) {
 function ComboPickCard({ count: e, mode: t = "2", L3: a }) {
     const n = useDraws();
     const s = useNextDraw();
-    const key = `${n.length}|${n[0] ? +n[0].date : 0}|${keyOf(s)}|${e}|${t}|${JSON.stringify(a == null ? null : a)}`;
+    const key = `${n.length}|${n[0] ? +n[0].date : 0}|${keyOf(s)}|${e}|${t}|${l3Key(a)}`;
     const [res, setRes] = useState(null);
     const [openN, setOpenN] = useState(null);
     useEffect(() => {
