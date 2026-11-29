@@ -16,7 +16,7 @@ function loadCore() {
   if (cut < 0) throw new Error('ไม่พบจุดตัดใน app.js');
   const React = { useState() {}, useMemo() {}, useEffect() {}, useRef() {}, createElement() {}, createContext: v => ({ v }), useContext() {} };
   // formulaName ใช้แค่ทำข้อความอธิบาย (อยู่หลังจุดตัด) → ใส่ตัวแทนไว้
-  const code = 'const formulaName = x => x;\n' + src.slice(0, cut) + '\nreturn { BASE_DRAWS, FORMULAS, F3, predict, predict3, perfLucky, makeDraw, keyOf, getNextDrawDate, DRAW_HOUR, DRAW_MIN };';
+  const code = 'const formulaName = x => x;\n' + src.slice(0, cut) + '\nreturn { BASE_DRAWS, FORMULAS, F3, predict, predict3, perfLucky, comboLucky, makeDraw, keyOf, getNextDrawDate, DRAW_HOUR, DRAW_MIN };';
   return new Function('React', 'localStorage', 'window', 'navigator', 'document', code)(React, { getItem: () => null, setItem() {} }, {}, {}, {});
 }
 
@@ -74,6 +74,27 @@ if (pk.picks.some(p => p.d === target)) {
     pk2.perfSince = pk2.perfSince || target;
     writeFileSync(PICKS, JSON.stringify(pk2, null, 1) + '\n');
     console.log(`ตามผลงานสูตร: ล็อกงวด ${target} · 2 ตัว ชุด 10 = ${set.slice(0, 10).join(' ')} | 3 ตัว ชุด 10 = ${set3.slice(0, 10).join(' ')}`);
+  }
+}
+
+// ===== ชุดลุ้นแบบ "คัด 2 วิธี" (ติดอันดับดีทั้งเลขที่ตรงกันหลายสูตรและเลขเด่นจากผลงานสูตร) → picks[].combo =====
+// k / k3 = จำนวนเลขช่วงต้นที่ผ่านทั้ง 2 วิธี (ที่เหลือเติมด้วยคะแนนรวม) · ล็อกครั้งเดียวต่องวด ก่อนเวลาออก
+{
+  const late = nowMs > drawMs - LOCK_MARGIN_MIN * 60e3;
+  const pk2 = existsSync(PICKS) ? JSON.parse(readFileSync(PICKS, 'utf8')) : null;
+  const p = pk2 && (pk2.picks || []).find(x => x.d === target);
+  if (!p) console.log(`คัด 2 วิธี: ยังไม่มีรายการงวด ${target}`);
+  else if (p.combo) console.log(`คัด 2 วิธี: งวด ${target} ล็อกไว้แล้ว`);
+  else if (late) console.log(`คัด 2 วิธี: งวด ${target} เลยเวลาล็อกแล้ว`);
+  else {
+    const v = C.comboLucky(draws, kd(target));
+    const set = v.set.map(n => pad(n)), set3 = v.set3.map(n => pad(n, 3));
+    if (set.length !== 20 || new Set(set).size !== 20) throw new Error('คัด 2 วิธี: ชุดเลข 2 ตัวไม่ครบ 20 ตัว');
+    if (set3.length !== 20 || new Set(set3).size !== 20) throw new Error('คัด 2 วิธี: ชุดเลข 3 ตัวไม่ครบ 20 ตัว');
+    p.combo = { set, set3, k: v.k, k3: v.k3, at: new Date(nowMs).toISOString(), base: latest };
+    pk2.comboSince = pk2.comboSince || target;
+    writeFileSync(PICKS, JSON.stringify(pk2, null, 1) + '\n');
+    console.log(`คัด 2 วิธี: ล็อกงวด ${target} · 2 ตัว (ผ่าน ${v.k}) ชุด 10 = ${set.slice(0, 10).join(' ')} | 3 ตัว (ผ่าน ${v.k3}) ชุด 10 = ${set3.slice(0, 10).join(' ')}`);
   }
 }
 
