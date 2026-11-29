@@ -1,0 +1,107 @@
+{
+ "gold": {
+  "at": "2026-11-29T09:07:00",
+  "seq": 1,
+  "barBuy": 58600,
+  "barSell": 58800,
+  "ornBase": 57426.08,
+  "ornSell": 59600,
+  "chgPrev": 50,
+  "chgDay": 50,
+  "spot": 3658,
+  "usd": 33.95
+ },
+ "oil": {
+  "source": "บางจาก",
+  "effective": "ราคามีผล ณ วันที่ 26 พ.ย. 69 เวลา 05.00 น.",
+  "announced": "25/11/2569 20:15",
+  "items": [
+   {
+    "name": "ดีเซล",
+    "src": "ไฮดีเซล S",
+    "yesterday": 39.34,
+    "today": 39.34,
+    "tomorrow": 39.34,
+    "dTomorrow": 0,
+    "dYesterday": 0
+   },
+   {
+    "name": "แก๊สโซฮอล์ 95",
+    "src": "แก๊สโซฮอล์ 95 S EVO",
+    "yesterday": 38.14,
+    "today": 37.44,
+    "tomorrow": 37.44,
+    "dTomorrow": 0,
+    "dYesterday": -0.7
+   },
+   {
+    "name": "แก๊สโซฮอล์ 91",
+    "src": "แก๊สโซฮอล์ 91 S EVO",
+    "yesterday": 37.77,
+    "today": 37.07,
+    "tomorrow": 37.07,
+    "dTomorrow": 0,
+    "dYesterday": -0.7
+   },
+   {
+    "name": "E20",
+    "src": "แก๊สโซฮอล์ E20 S EVO",
+    "yesterday": 30.1,
+    "today": 29.6,
+    "tomorrow": 29.6,
+    "dTomorrow": 0,
+    "dYesterday": -0.5
+   },
+   {
+    "name": "E85",
+    "src": "แก๊สโซฮอล์ E85 S EVO",
+    "yesterday": 30.63,
+    "today": 30.63,
+    "tomorrow": 30.63,
+    "dTomorrow": 0,
+    "dYesterday": 0
+   },
+   {
+    "name": "ดีเซล B20",
+    "src": "ดีเซล B20",
+    "yesterday": 32.9,
+    "today": 32.9,
+    "tomorrow": 32.9,
+    "dTomorrow": 0,
+    "dYesterday": 0
+   },
+   {
+    "name": "เบนซินพรีเมียม 98",
+    "src": "ไฮ พรีเมียม 98 พลัส",
+    "yesterday": 48.55,
+    "today": 48.55,
+    "tomorrow": 48.55,
+    "dTomorrow": 0,
+    "dYesterday": 0
+   },
+   {
+    "name": "ดีเซลพรีเมียม",
+    "src": "ไฮ พรีเมียม ดีเซล พลัส",
+    "yesterday": 49.05,
+    "today": 49.05,
+    "tomorrow": 49.05,
+    "dTomorrow": 0,
+    "dYesterday": 0
+   }
+  ]
+ },
+ "fx": {
+  "at": "2026-11-29T00:02:31.000Z",
+  "rates": {
+   "USD": 33.9559,
+   "EUR": 37.1844,
+   "CNY": 5.0907,
+   "JPY": 21.2907,
+   "KRW": 25.4153,
+   "LAK": 1.528,
+   "VND": 1.3156
+  },
+  "prev": null
+ },
+ "checkedAt": "2026-11-29T02:27:34.928Z"
+}
