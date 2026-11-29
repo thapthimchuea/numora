@@ -16,7 +16,7 @@ function loadCore() {
   if (cut < 0) throw new Error('ไม่พบจุดตัดใน app.js');
   const React = { useState() {}, useMemo() {}, useEffect() {}, useRef() {}, createElement() {}, createContext: v => ({ v }), useContext() {} };
   // formulaName ใช้แค่ทำข้อความอธิบาย (อยู่หลังจุดตัด) → ใส่ตัวแทนไว้
-  const code = 'const formulaName = x => x;\n' + src.slice(0, cut) + '\nreturn { BASE_DRAWS, FORMULAS, F3, predict, predict3, perfLucky, comboLucky, makeDraw, keyOf, getNextDrawDate, DRAW_HOUR, DRAW_MIN };';
+  const code = 'const formulaName = x => x;\n' + src.slice(0, cut) + '\nreturn { BASE_DRAWS, FORMULAS, F3, predict, predict3, perfLucky, comboLucky, all3Lucky, makeDraw, keyOf, getNextDrawDate, DRAW_HOUR, DRAW_MIN };';
   return new Function('React', 'localStorage', 'window', 'navigator', 'document', code)(React, { getItem: () => null, setItem() {} }, {}, {}, {});
 }
 
@@ -95,6 +95,26 @@ if (pk.picks.some(p => p.d === target)) {
     pk2.comboSince = pk2.comboSince || target;
     writeFileSync(PICKS, JSON.stringify(pk2, null, 1) + '\n');
     console.log(`คัด 2 วิธี: ล็อกงวด ${target} · 2 ตัว (ผ่าน ${v.k}) ชุด 10 = ${set.slice(0, 10).join(' ')} | 3 ตัว (ผ่าน ${v.k3}) ชุด 10 = ${set3.slice(0, 10).join(' ')}`);
+  }
+}
+
+// ===== ชุดลุ้นแบบ "รวม 3 แบบ" (โหวตจากชุดที่ล็อกแล้วของ สูตรผสม · ตามผลงาน · คัด 2 วิธี) → picks[].all3 =====
+{
+  const late = nowMs > drawMs - LOCK_MARGIN_MIN * 60e3;
+  const pk2 = existsSync(PICKS) ? JSON.parse(readFileSync(PICKS, 'utf8')) : null;
+  const p = pk2 && (pk2.picks || []).find(x => x.d === target);
+  const num = x => x && { set: (x.set || []).map(Number), set3: Array.isArray(x.set3) ? x.set3.map(Number) : null };
+  if (!p || !p.perf || !p.combo) console.log(`รวม 3 แบบ: งวด ${target} ยังล็อกแบบอื่นไม่ครบ`);
+  else if (p.all3) console.log(`รวม 3 แบบ: งวด ${target} ล็อกไว้แล้ว`);
+  else if (late) console.log(`รวม 3 แบบ: งวด ${target} เลยเวลาล็อกแล้ว`);
+  else {
+    const v = C.all3Lucky([num(p), num(p.perf), num(p.combo)]);
+    const set = v.set.map(n => pad(n)), set3 = v.set3.map(n => pad(n, 3));
+    if (set.length !== 20 || new Set(set).size !== 20) throw new Error('รวม 3 แบบ: ชุดเลข 2 ตัวไม่ครบ 20 ตัว');
+    p.all3 = { set, ...(set3.length === 20 ? { set3 } : {}), c3: v.c3, c2: v.c2, t3: v.t3, t2: v.t2, at: new Date(nowMs).toISOString(), base: latest };
+    pk2.all3Since = pk2.all3Since || target;
+    writeFileSync(PICKS, JSON.stringify(pk2, null, 1) + '\n');
+    console.log(`รวม 3 แบบ: ล็อกงวด ${target} · 2 ตัว (ครบ 3 ชุด ${v.c3} · 2 ชุด ${v.c2}) ชุด 10 = ${set.slice(0, 10).join(' ')}`);
   }
 }
 
