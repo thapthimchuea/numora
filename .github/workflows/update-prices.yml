@@ -1,0 +1,41 @@
+name: Update prices (gold, oil, fx)
+
+on:
+  schedule:
+    # เวลาเป็น UTC (ไทย = UTC+7): ทุก 30 นาที 08:00–18:30 น. (ราคาทองปรับระหว่างวัน)
+    - cron: "*/30 1-11 * * *"
+    # ราคาน้ำมันพรุ่งนี้ (มักประกาศช่วงเย็น) 20:20 น.
+    - cron: "20 13 * * *"
+    # ราคาน้ำมันมีผล 05:00 น. + ค่าเงินรายวัน 06:10 น.
+    - cron: "10 23 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-prices
+  cancel-in-progress: true
+
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Fetch prices
+        run: node scripts/update-prices.mjs
+      - name: Commit if changed
+        run: |
+          if [ -n "$(git status --porcelain -- data/prices.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/prices.json
+            git commit -m "Update prices"
+            for i in 1 2 3; do git push && break || git pull --rebase --autostash -X theirs origin main; done
+          else
+            echo "prices unchanged"
+          fi

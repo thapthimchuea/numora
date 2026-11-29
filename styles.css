@@ -10,3 +10,6 @@
 .grid-cols-7{grid-template-columns:repeat(7,minmax(0,1fr))}.grid-cols-6{grid-template-columns:repeat(6,minmax(0,1fr))}.ml-2{margin-left:.5rem}.ml-auto{margin-left:auto}.text-\[20px\]{font-size:20px}
 
 .text-\[30px\]{font-size:30px}
+
+.last\:border-0:last-child{border-width:0}
+.border-zinc-800\/70{border-color:rgba(39,39,42,.7)}
