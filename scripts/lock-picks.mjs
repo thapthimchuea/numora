@@ -16,7 +16,7 @@ function loadCore() {
   if (cut < 0) throw new Error('ไม่พบจุดตัดใน app.js');
   const React = { useState() {}, useMemo() {}, useEffect() {}, useRef() {}, createElement() {}, createContext: v => ({ v }), useContext() {} };
   // formulaName ใช้แค่ทำข้อความอธิบาย (อยู่หลังจุดตัด) → ใส่ตัวแทนไว้
-  const code = 'const formulaName = x => x;\n' + src.slice(0, cut) + '\nreturn { BASE_DRAWS, FORMULAS, F3, predict, predict3, perfLucky, comboLucky, all3Lucky, mergeDraws, makeDraw, keyOf, getNextDrawDate, DRAW_HOUR, DRAW_MIN };';
+  const code = 'const formulaName = x => x;\n' + src.slice(0, cut) + '\nreturn { BASE_DRAWS, FORMULAS, F3, predict, predict3, perfLucky, comboLucky, all3Lucky, spread3, mergeDraws, makeDraw, keyOf, getNextDrawDate, DRAW_HOUR, DRAW_MIN };';
   return new Function('React', 'localStorage', 'window', 'navigator', 'document', code)(React, { getItem: () => null, setItem() {} }, {}, {}, {});
 }
 
@@ -39,7 +39,7 @@ const L3 = {};
   if (existsSync(f)) Object.entries(JSON.parse(readFileSync(f, 'utf8')).draws || {}).forEach(([k, v]) => { if (Array.isArray(v) && v.length) L3[k] = v.map(Number); });
   if (existsSync(g)) Object.entries(JSON.parse(readFileSync(g, 'utf8')).draws || {}).forEach(([k, v]) => { if (v && Array.isArray(v.last3b) && v.last3b.length && !L3[k]) L3[k] = v.last3b.map(Number); });
 }
-const pick3b = (date) => { const s = C.predict3('ensemble', draws, date, 20, 'back3', L3).pairs.map(p => pad(p.n, 3)); return s.length === 20 && new Set(s).size === 20 ? s : null; };
+const pick3b = (date) => { const s = C.spread3(C.predict3('ensemble', draws, date, 120, 'back3', L3).pairs.map(p => p.n)).map(n => pad(n, 3)); return s.length === 20 && new Set(s).size === 20 ? s : null; };
 const latest = draws[0].id;
 const target = C.keyOf(C.getNextDrawDate(draws[0].date));
 // เวลาเริ่มออกรางวัล (เวลาไทย) ของงวดเป้าหมาย แปลงเป็นเวลา UTC
@@ -49,6 +49,7 @@ const nowMs = Date.now();
 const pk = existsSync(PICKS) ? JSON.parse(readFileSync(PICKS, 'utf8')) : {};
 pk.note = 'ชุดลุ้นที่ล็อกไว้ก่อนผลออก (d = งวดวันที่ ค.ศ., set = เลข 2 ตัว 20 ตัว, set3 = เลข 3 ตัว 20 ตัว · เรียงตามคะแนน 10 ตัวแรกคือชุด 10, at = เวลาที่ล็อก, base = งวดล่าสุดที่ใช้คำนวณ) · ล็อกแล้วไม่แก้ไข';
 pk.since = pk.since || target;
+const markSpread = () => { pk.spreadSince = pk.spreadSince || target; };
 pk.picks = Array.isArray(pk.picks) ? pk.picks : [];
 
 const oldMix = pk.picks.find(p => p.d === target);
@@ -63,11 +64,12 @@ if (oldMix && !oldMix.set3b && nowMs <= drawMs - LOCK_MARGIN_MIN * 60e3) {
 } else {
   const date = kd(target);
   const set = C.predict('ensemble', draws, date, 20).pairs.map(p => pad(p.n));
-  const set3 = C.predict3('ensemble', draws, date, 20, 'top3', null).pairs.map(p => pad(p.n, 3));
+  const set3 = C.spread3(C.predict3('ensemble', draws, date, 120, 'top3', null).pairs.map(p => p.n)).map(n => pad(n, 3));
   if (set.length !== 20 || new Set(set).size !== 20) throw new Error('ชุดเลข 2 ตัวไม่ครบ 20 ตัว');
   if (set3.length !== 20 || new Set(set3).size !== 20) throw new Error('ชุดเลข 3 ตัวไม่ครบ 20 ตัว');
   const set3b = pick3b(date);
   pk.picks.push({ d: target, set, set3, ...(set3b ? { set3b } : {}), at: new Date(nowMs).toISOString(), base: latest });
+  markSpread();
   pk.picks.sort((a, b) => a.d.localeCompare(b.d));
   writeFileSync(PICKS, JSON.stringify(pk, null, 1) + '\n');
   console.log(`ล็อกงวด ${target}: 2 ตัว ชุด 10 = ${set.slice(0, 10).join(' ')} · +10 = ${set.slice(10).join(' ')} | 3 ตัว ชุด 10 = ${set3.slice(0, 10).join(' ')} · +10 = ${set3.slice(10).join(' ')} (ใช้ผลถึง ${latest})`);
@@ -90,6 +92,7 @@ if (oldMix && !oldMix.set3b && nowMs <= drawMs - LOCK_MARGIN_MIN * 60e3) {
     const s3b = (v.set3b || []).map(n => pad(n, 3));
     p.perf = { set, set3, ...(s3b.length === 20 && new Set(s3b).size === 20 ? { set3b: s3b } : {}), at: new Date(nowMs).toISOString(), base: latest };
     pk2.perfSince = pk2.perfSince || target;
+    pk2.spreadSince = pk2.spreadSince || target;
     writeFileSync(PICKS, JSON.stringify(pk2, null, 1) + '\n');
     console.log(`ตามผลงานสูตร: ล็อกงวด ${target} · 2 ตัว ชุด 10 = ${set.slice(0, 10).join(' ')} | 3 ตัว ชุด 10 = ${set3.slice(0, 10).join(' ')}`);
   }
@@ -112,6 +115,7 @@ if (oldMix && !oldMix.set3b && nowMs <= drawMs - LOCK_MARGIN_MIN * 60e3) {
     const s3b = (v.set3b || []).map(n => pad(n, 3));
     p.combo = { set, set3, k: v.k, k3: v.k3, ...(s3b.length === 20 && new Set(s3b).size === 20 ? { set3b: s3b, kb: v.kb } : {}), at: new Date(nowMs).toISOString(), base: latest };
     pk2.comboSince = pk2.comboSince || target;
+    pk2.spreadSince = pk2.spreadSince || target;
     writeFileSync(PICKS, JSON.stringify(pk2, null, 1) + '\n');
     console.log(`คัด 2 วิธี: ล็อกงวด ${target} · 2 ตัว (ผ่าน ${v.k}) ชุด 10 = ${set.slice(0, 10).join(' ')} | 3 ตัว (ผ่าน ${v.k3}) ชุด 10 = ${set3.slice(0, 10).join(' ')}`);
   }
@@ -133,6 +137,7 @@ if (oldMix && !oldMix.set3b && nowMs <= drawMs - LOCK_MARGIN_MIN * 60e3) {
     const s3b = (v.set3b || []).map(n => pad(n, 3));
     p.all3 = { set, ...(set3.length === 20 ? { set3 } : {}), ...(s3b.length === 20 ? { set3b: s3b, b3: v.b3, b2: v.b2 } : {}), c3: v.c3, c2: v.c2, t3: v.t3, t2: v.t2, at: new Date(nowMs).toISOString(), base: latest };
     pk2.all3Since = pk2.all3Since || target;
+    pk2.spreadSince = pk2.spreadSince || target;
     writeFileSync(PICKS, JSON.stringify(pk2, null, 1) + '\n');
     console.log(`รวม 3 แบบ: ล็อกงวด ${target} · 2 ตัว (ครบ 3 ชุด ${v.c3} · 2 ชุด ${v.c2}) ชุด 10 = ${set.slice(0, 10).join(' ')}`);
   }
