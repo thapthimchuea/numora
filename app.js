@@ -10,7 +10,7 @@ function perfBT(hist, n, mode, L3) {
     if (!perfCache[k]) perfCache[k] = FORMULAS.map(f => ({ f, ...(mode === "2" ? backtest(f.id, hist, PERF_N, n) : backtest3(f.id, hist, PERF_N, n, mode, L3)) }));
     return perfCache[k];
 }
-function perfRows(hist, date, n, mode, L3) {
+function perfRows(hist, date, n, mode, L3, tips) {
     const bt = perfBT(hist, n, mode, L3).filter(x => !PERF_SKIP.includes(x.f.id) && isFinite(x.pair));
     const base = mode === "2" ? (1 - Math.pow((100 - n) / 100, 2)) * 100 : bt.length ? bt.reduce((a, x) => a + (x.base || 0), 0) / bt.length : n / 10;
     const kOf = N => mode === "tod" && typeof todKey === "function" ? todKey(N) : N;
@@ -29,6 +29,13 @@ function perfRows(hist, date, n, mode, L3) {
             o.formulas.push({ id: x.f.id, name: x.f.name, pct: x.pair, rank: idx + 1, above: x.pair > base });
         });
     });
+    if (tips && tips.pairs) tips.pairs.slice(0, n).forEach((p, idx) => {
+        const K = kOf(p.n);
+        if (!M.has(K)) M.set(K, { n: p.n, raw: 0, formulas: [] });
+        const o = M.get(K);
+        o.raw += 1 * (n - idx) / n * 10;
+        o.formulas.push({ id: "tips", name: TIPS_F.name, pct: base, rank: idx + 1, above: false, tips: true });
+    });
     const rows = [...M.values()].sort((a, b) => b.raw - a.raw || b.formulas.length - a.formulas.length || a.n - b.n);
     const cap = Math.ceil(n / 3);
     let hot = 0;
@@ -40,9 +47,9 @@ function perfRows(hist, date, n, mode, L3) {
     });
     return { rows, base, bt: bt.slice().sort((a, b) => b.pair - a.pair) };
 }
-function perfLucky(hist, date, L3) {
-    const pick = mode => { const r = perfRows(hist, date, 20, mode, mode === "back3" ? L3 : null).rows.map(x => x.n); return mode === "2" ? r.slice(0, 20) : spread3(r); };
-    return { set: pick("2"), set3: pick("top3"), ...(L3 ? { set3b: pick("back3") } : {}) };
+function perfLucky(hist, date, L3, tipsDay) {
+    const pick = mode => { const r = perfRows(hist, date, 20, mode, mode === "back3" ? L3 : null, tipsTop(tipsDay, 20, mode)).rows.map(x => x.n); return mode === "2" ? r.slice(0, 20) : spread3(r); };
+    return { set: pick("2"), set3: pick("top3"), ...(L3 ? { set3b: pick("back3") } : {}), tips: tipsSrcCount(tipsDay) };
 }
 function l3Key(a) { return a == null ? "" : typeof a === "object" ? Object.keys(a).length + ":" + Object.keys(a).sort().pop() : String(a); }
 const OV_GROUPS = [
@@ -82,10 +89,10 @@ function ovRows(n, s, e, t, a, tipsRes, tipsMeta) {
       .map(o => ({ ...o, tier: o.nG >= 3 && hot++ < hotCap ? 3 : o.nG >= 2 ? 2 : 1 }));
 }
 // 💎 = 🔥 ทั้งคู่ หรือ 🔥 ฝั่งหนึ่ง + ✅ อีกฝั่ง · ⭐ = ✅ ทั้งคู่ · ไม่รวมสำนักดัง (ล็อกล่วงหน้าไม่ได้)
-function comboRows(hist, date, n, mode, L3) {
+function comboRows(hist, date, n, mode, L3, tips) {
     const kOf = N => mode === "tod" ? todKey(N) : N;
-    const ov = ovRows(hist, date, n, mode, L3, null, null);
-    const pf = perfRows(hist, date, n, mode, L3).rows;
+    const ov = ovRows(hist, date, n, mode, L3, tips || null, tips ? TIPS_F : null);
+    const pf = perfRows(hist, date, n, mode, L3, tips).rows;
     const mo = Math.max(1e-9, ...ov.map(r => r.score)), mp = Math.max(1e-9, ...pf.map(r => r.raw));
     const M = new Map();
     ov.forEach(r => M.set(kOf(r.n), { n: r.n, ov: r, pf: null }));
@@ -97,10 +104,10 @@ function comboRows(hist, date, n, mode, L3) {
         return { ...o, ovT: A, pfT: B, lv, raw, sc: Math.round(raw * 50) };
     }).sort((x, y) => y.lv - x.lv || y.raw - x.raw || x.n - y.n);
 }
-function comboLucky(hist, date, L3) {
-    const pick = mode => { const all = comboRows(hist, date, 20, mode, mode === "back3" ? L3 : null); const keep = mode === "2" ? all.slice(0, 20).map(x => x.n) : spread3(all.map(x => x.n)); const lv = new Map(all.map(x => [x.n, x.lv])); return { s: keep, k: keep.filter(n => lv.get(n) > 0).length }; };
+function comboLucky(hist, date, L3, tipsDay) {
+    const pick = mode => { const all = comboRows(hist, date, 20, mode, mode === "back3" ? L3 : null, tipsTop(tipsDay, 20, mode)); const keep = mode === "2" ? all.slice(0, 20).map(x => x.n) : spread3(all.map(x => x.n)); const lv = new Map(all.map(x => [x.n, x.lv])); return { s: keep, k: keep.filter(n => lv.get(n) > 0).length }; };
     const a = pick("2"), b = pick("top3"), c = L3 ? pick("back3") : null;
-    return { set: a.s, set3: b.s, k: a.k, k3: b.k, ...(c ? { set3b: c.s, kb: c.k } : {}) };
+    return { set: a.s, set3: b.s, k: a.k, k3: b.k, ...(c ? { set3b: c.s, kb: c.k } : {}), tips: tipsSrcCount(tipsDay) };
 }
 // ===== ชุดลุ้นแบบ "รวม 3 แบบ": โหวตจากชุด 20 ตัวของ สูตรผสม · ตามผลงาน · คัด 2 วิธี =====
 function all3Merge(lists, sp) {
@@ -113,7 +120,7 @@ function all3Merge(lists, sp) {
 function all3Lucky(sets) {
     const a = all3Merge(sets.map(x => x && x.set)), b = all3Merge(sets.map(x => x && x.set3), true);
     const c = sets.some(x => x && x.set3b) ? all3Merge(sets.map(x => x && x.set3b), true) : null;
-    return { set: a.s, set3: b.s, c3: a.k3, c2: a.k2, t3: b.k3, t2: b.k2, ...(c ? { set3b: c.s, b3: c.k3, b2: c.k2 } : {}) };
+    return { set: a.s, set3: b.s, c3: a.k3, c2: a.k2, t3: b.k3, t2: b.k2, ...(c ? { set3b: c.s, b3: c.k3, b2: c.k2 } : {}), tips: Math.max(0, ...sets.map(x => (x && x.tips) || 0)) };
 }
 // ===== กระจายเลข 3 ตัวในชุดลุ้น: เรียงตามอันดับสูตร แต่โต๊ดไม่ซ้ำกลุ่ม · เลขลงท้ายเดียวกันไม่เกิน 4 ตัว · ไม่เอาเลขตอง =====
 const SPREAD_CAP = 4;
@@ -129,6 +136,22 @@ function spread3(ranked, n = 20) {
     for (const x of ranked) { if (out.length === n) break; if (!out.includes(x)) out.push(x); }
     return out;
 }
+// ===== เลขเด็ดสำนักดัง (ตัวคำนวณในแกน ใช้ทั้งแอปและสคริปต์ล็อก): เรียงตามจำนวนสำนักที่พูดถึง =====
+function tipsTop(day, n, mode) {
+    if (!day || (mode !== "2" && mode !== "top3")) return null;
+    const three = mode === "top3", M = new Map();
+    const add = (x, src, rank) => {
+        x = Number(x); if (!isFinite(x) || x < 0 || x > (three ? 999 : 99)) return;
+        if (!M.has(x)) M.set(x, { n: x, srcs: new Set(), top: 99 });
+        const o = M.get(x); o.srcs.add(src); if (rank && rank < o.top) o.top = rank;
+    };
+    if (!three) (day.top || []).forEach((x, i) => add(x, "10 อันดับขายดี", i + 1));
+    (day.entries || []).forEach(e => ((three ? e.nums3 : e.nums) || []).forEach(x => add(x, String(e.name || "สำนัก").trim())));
+    const r = [...M.values()].sort((a, b) => b.srcs.size - a.srcs.size || a.top - b.top || a.n - b.n);
+    return r.length ? { pairs: r.slice(0, n).map(o => ({ n: o.n, srcs: [...o.srcs] })), nSrc: (day.entries || []).length + ((day.top || []).length ? 1 : 0) } : null;
+}
+const TIPS_F = { id: "tips", name: "เลขเด็ดสำนักดัง" };
+const tipsSrcCount = day => day ? (day.entries || []).length + ((day.top || []).length ? 1 : 0) : 0;
 const APP_CREDIT={label:"Designed by",name:"Alex"},Credit=()=>React.createElement("div",{className:"flex flex-col items-center pt-7 pb-1 select-none"},React.createElement("div",{className:"h-px w-24 mb-3",style:{background:"linear-gradient(90deg,transparent,#ff00c8,#00e5ff,transparent)",boxShadow:"0 0 8px #ff00c8"}}),React.createElement("p",{className:"digi text-[10px] tracking-[0.35em] uppercase text-zinc-500"},APP_CREDIT.label),React.createElement("p",{className:"digi font-black text-[17px] tracking-[0.18em] rgb-text mt-1",style:{filter:"drop-shadow(0 0 6px rgba(255,0,200,.55)) drop-shadow(0 0 12px rgba(0,229,255,.35))"}},APP_CREDIT.name)),Disclaimer=()=>{const e=useDraws();return React.createElement(React.Fragment,null,React.createElement(Credit,null),React.createElement("p",{className:"text-[10.5px] leading-relaxed text-zinc-500 text-center px-4 pt-3 pb-2"},"ข้อมูลและตัวเลขทั้งหมดเป็นการคำนวณทางสถิติเพื่อความบันเทิงและการศึกษาความน่าจะเป็นเท่านั้น ไม่ได้การันตีผลรางวัล",React.createElement("span",{className:"block mt-1.5 text-zinc-600"},"ที่มาข้อมูลผลรางวัล: สำนักงานสลากกินแบ่งรัฐบาล (glo.or.th) รวบรวมโดย ",React.createElement("a",{href:"https://huayreview.net/stats/ten-year-data/",className:"underline"},"huayreview.net")," · CC BY 4.0",e.some(t=>t.src==="archive")?" · ข้อมูลก่อน มี.ค. 2553 จาก PPTV HD36":""," · ",fmtDate(e[e.length-1].date)," – ",fmtDate(e[0].date))))},SectionTitle=({icon:e,children:t,className:a="",right:n})=>React.createElement("div",{className:"flex items-center justify-between mb-3"},React.createElement("h2",{className:`flex items-center gap-2 font-semibold text-[15px] ${a}`},React.createElement(Icon,{name:e,size:18}),t),n),Chip=({active:e,onClick:t,children:a})=>React.createElement("button",{onClick:t,className:`shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full text-[13px] whitespace-nowrap border border-zinc-800 bg-zinc-900/60 text-zinc-400 transition ${e?"chip-active":"active:bg-zinc-800"}`},a),Ball=({value:e,c1:t,c2:a,delay:n=0,size:s})=>React.createElement("div",{className:"ball",style:{"--c1":t,"--c2":a,animationDelay:`${n}ms`,...s?{width:s,height:s}:{}}},React.createElement("span",{className:`digi font-black text-white ${String(e).length>2?"text-xl tracking-tight":"text-2xl"}`,style:{textShadow:"0 0 8px rgba(255,255,255,.9), 0 2px 4px rgba(0,0,0,.6)"}},e));
 // ===== ชุดลุ้น 10 / 20 ตัว (ล็อกก่อนผลออกทุกงวด) + นับผลอัตโนมัติ + สกอร์บอร์ด =====
 const luckyTargetStore = createStore("numora.luckyTarget.v1", "either");
@@ -152,7 +175,7 @@ const luckyTime = iso => {
 async function loadLuckyPicks() {
     const j = await fetchJSON(`./data/picks.json?t=${Date.now()}`);
     if (!j || !Array.isArray(j.picks)) throw new Error("bad picks file");
-    const picks = j.picks.filter(p => p && /^\d{8}$/.test(p.d) && Array.isArray(p.set) && p.set.length === 20).map(p => ({ d: p.d, set: p.set.map(Number), set3: Array.isArray(p.set3) && p.set3.length === 20 ? p.set3.map(Number) : null, set3b: Array.isArray(p.set3b) && p.set3b.length === 20 ? p.set3b.map(Number) : null, at: p.at, base: p.base, perf: p.perf && Array.isArray(p.perf.set) && p.perf.set.length === 20 ? { set: p.perf.set.map(Number), set3: Array.isArray(p.perf.set3) && p.perf.set3.length === 20 ? p.perf.set3.map(Number) : null, set3b: Array.isArray(p.perf.set3b) && p.perf.set3b.length === 20 ? p.perf.set3b.map(Number) : null, kb: +p.perf.kb || 0, b3: +p.perf.b3 || 0, b2: +p.perf.b2 || 0, at: p.perf.at, base: p.perf.base } : null, combo: p.combo && Array.isArray(p.combo.set) && p.combo.set.length === 20 ? { set: p.combo.set.map(Number), set3: Array.isArray(p.combo.set3) && p.combo.set3.length === 20 ? p.combo.set3.map(Number) : null, set3b: Array.isArray(p.combo.set3b) && p.combo.set3b.length === 20 ? p.combo.set3b.map(Number) : null, kb: +p.combo.kb || 0, b3: +p.combo.b3 || 0, b2: +p.combo.b2 || 0, k: +p.combo.k || 0, k3: +p.combo.k3 || 0, at: p.combo.at, base: p.combo.base } : null, all3: p.all3 && Array.isArray(p.all3.set) && p.all3.set.length === 20 ? { set: p.all3.set.map(Number), set3: Array.isArray(p.all3.set3) && p.all3.set3.length === 20 ? p.all3.set3.map(Number) : null, set3b: Array.isArray(p.all3.set3b) && p.all3.set3b.length === 20 ? p.all3.set3b.map(Number) : null, kb: +p.all3.kb || 0, b3: +p.all3.b3 || 0, b2: +p.all3.b2 || 0, c3: +p.all3.c3 || 0, c2: +p.all3.c2 || 0, t3: +p.all3.t3 || 0, t2: +p.all3.t2 || 0, at: p.all3.at, base: p.all3.base } : null }));
+    const picks = j.picks.filter(p => p && /^\d{8}$/.test(p.d) && Array.isArray(p.set) && p.set.length === 20).map(p => ({ d: p.d, set: p.set.map(Number), set3: Array.isArray(p.set3) && p.set3.length === 20 ? p.set3.map(Number) : null, set3b: Array.isArray(p.set3b) && p.set3b.length === 20 ? p.set3b.map(Number) : null, at: p.at, base: p.base, perf: p.perf && Array.isArray(p.perf.set) && p.perf.set.length === 20 ? { set: p.perf.set.map(Number), set3: Array.isArray(p.perf.set3) && p.perf.set3.length === 20 ? p.perf.set3.map(Number) : null, set3b: Array.isArray(p.perf.set3b) && p.perf.set3b.length === 20 ? p.perf.set3b.map(Number) : null, kb: +p.perf.kb || 0, b3: +p.perf.b3 || 0, b2: +p.perf.b2 || 0, at: p.perf.at, base: p.perf.base, tips: p.perf.tips == null ? null : +p.perf.tips, late: !!p.perf.late } : null, combo: p.combo && Array.isArray(p.combo.set) && p.combo.set.length === 20 ? { set: p.combo.set.map(Number), set3: Array.isArray(p.combo.set3) && p.combo.set3.length === 20 ? p.combo.set3.map(Number) : null, set3b: Array.isArray(p.combo.set3b) && p.combo.set3b.length === 20 ? p.combo.set3b.map(Number) : null, kb: +p.combo.kb || 0, b3: +p.combo.b3 || 0, b2: +p.combo.b2 || 0, k: +p.combo.k || 0, k3: +p.combo.k3 || 0, at: p.combo.at, base: p.combo.base, tips: p.combo.tips == null ? null : +p.combo.tips, late: !!p.combo.late } : null, all3: p.all3 && Array.isArray(p.all3.set) && p.all3.set.length === 20 ? { set: p.all3.set.map(Number), set3: Array.isArray(p.all3.set3) && p.all3.set3.length === 20 ? p.all3.set3.map(Number) : null, set3b: Array.isArray(p.all3.set3b) && p.all3.set3b.length === 20 ? p.all3.set3b.map(Number) : null, kb: +p.all3.kb || 0, b3: +p.all3.b3 || 0, b2: +p.all3.b2 || 0, c3: +p.all3.c3 || 0, c2: +p.all3.c2 || 0, t3: +p.all3.t3 || 0, t2: +p.all3.t2 || 0, at: p.all3.at, base: p.all3.base, tips: p.all3.tips == null ? null : +p.all3.tips, late: !!p.all3.late } : null }));
     const v = { since: j.since || (picks[0] && picks[0].d) || null, perfSince: j.perfSince || null, comboSince: j.comboSince || null, all3Since: j.all3Since || null, spreadSince: j.spreadSince || null, picks };
     luckyPicksStore.set(v);
     return v;
@@ -296,6 +319,9 @@ function LuckySetsCard() {
     const T3 = t === "top3" || t === "back3";
     const L3 = LUCKY_TARGETS.some(x => x.id === "back3") && typeof useLast3 === "function" ? useLast3() : null;
     const [src, setSrc] = useStore(luckySrcStore);
+    const tipsAllL = useTips();
+    const tipsDayL = tipsAllL && tipsAllL.draws ? tipsAllL.draws[nk] : null;
+    const tipsN = tipsSrcCount(tipsDayL);
     const [data] = useStore(luckyPicksStore);
     const [err, setErr] = useState(false);
     const [open, setOpen] = useState(null);
@@ -316,10 +342,10 @@ function LuckySetsCard() {
     useEffect(() => {
         if (src === "mix" || lk) return;
         let alive = true;
-        const tm = setTimeout(() => { let v = null; try { const okL = o => o && (t !== "back3" || o.set3b) ? o : null; v = src === "all3" ? all3Lucky([needPrev ? preview : locked, okL(locked && locked.perf) || perfLucky(draws, next, L3), okL(locked && locked.combo) || comboLucky(draws, next, L3)]) : (src === "combo" ? comboLucky : perfLucky)(draws, next, L3); } catch (er) { v = null; } alive && setPerfPrev({ k: src + latestKey + nk + (L3 ? 1 : 0), v }); }, 60);
+        const tm = setTimeout(() => { let v = null; try { const okL = o => o && (t !== "back3" || o.set3b) ? o : null; v = src === "all3" ? all3Lucky([needPrev ? preview : locked, okL(locked && locked.perf) || perfLucky(draws, next, L3, tipsDayL), okL(locked && locked.combo) || comboLucky(draws, next, L3, tipsDayL)]) : (src === "combo" ? comboLucky : perfLucky)(draws, next, L3, tipsDayL); } catch (er) { v = null; } alive && setPerfPrev({ k: src + latestKey + nk + (L3 ? 1 : 0) + "t" + tipsN, v }); }, 60);
         return () => { alive = false; clearTimeout(tm); };
-    }, [src, lk ? 1 : 0, latestKey, nk, L3 ? 1 : 0, needPrev ? 1 : 0]);
-    const perfP = perfPrev && perfPrev.k === src + latestKey + nk + (L3 ? 1 : 0) ? perfPrev.v : null;
+    }, [src, lk ? 1 : 0, latestKey, nk, L3 ? 1 : 0, needPrev ? 1 : 0, tipsN]);
+    const perfP = perfPrev && perfPrev.k === src + latestKey + nk + (L3 ? 1 : 0) + "t" + tipsN ? perfPrev.v : null;
     const curX = src === "mix" ? null : lk || perfP;
     const set = src === "mix" ? luckySetOf(needPrev ? preview : locked, t) : curX ? luckySetOf({ [src]: curX }, t, src) : [];
     const passK = src === "combo" && curX ? (t === "top3" ? curX.k3 : t === "back3" ? curX.kb : curX.k) || 0 : 0;
@@ -354,8 +380,8 @@ function LuckySetsCard() {
     return React.createElement("div", { className: "glass rounded-2xl p-4 fade-in", style: { boxShadow: "0 0 0 1px rgba(255,0,200,.18), 0 0 26px rgba(255,0,200,.06)" } },
         React.createElement(SectionTitle, { icon: "Target", className: "glow-pink", right: React.createElement("span", { className: "text-[11px] text-zinc-500" }, "งวด ", fmtDate(next)) }, "ชุดลุ้นงวดนี้"),
         React.createElement("div", { className: "grid grid-cols-2 gap-1.5 mb-2" }, [["mix", "สูตรผสม"], ["perf", "ตามผลงาน"], ["combo", "คัด 2 วิธี"], ["all3", "รวม 3 แบบ"]].map(([id, lb]) => React.createElement("button", { key: id, onClick: () => setSrc(id), className: `rounded-xl py-2 text-[13px] border transition ${src === id ? "chip-active" : "border-zinc-800 bg-zinc-900/60 text-zinc-400 active:bg-zinc-800"}` }, lb))),
-        lk ? React.createElement("p", { className: "flex items-center gap-1.5 text-[11.5px] text-emerald-300 mb-3" }, React.createElement(Icon, { name: "Lock", size: 13 }), "ล็อกแล้วเมื่อ ", luckyTime(lk.at), " · ใช้ผลถึงงวด ", fmtKey(lk.base), " · เปลี่ยนไม่ได้")
-            : React.createElement("p", { className: "flex items-start gap-1.5 text-[11.5px] text-amber-300/90 mb-3 leading-snug" }, React.createElement(Icon, { name: "Clock", size: 13, className: "mt-0.5 shrink-0" }), err && !data ? "ยังโหลดรายการล็อกไม่ได้ · " : "", "ยังไม่ล็อก ระบบจะล็อกให้เองภายในเที่ยงคืนก่อนวันออกรางวัล", " · ชุดด้านล่างเป็นตัวอย่างจากข้อมูลตอนนี้ ยังไม่นับคะแนน"),
+        lk ? React.createElement("p", { className: "flex items-center gap-1.5 text-[11.5px] text-emerald-300 mb-3" }, React.createElement(Icon, { name: "Lock", size: 13 }), "ล็อกแล้วเมื่อ ", luckyTime(lk.at), " · ใช้ผลถึงงวด ", fmtKey(lk.base), src !== "mix" && lk.tips != null ? (lk.tips > 0 ? ` · พร้อมเลขเด็ด ${lk.tips} สำนัก` : " · ไม่มีเลขเด็ดของงวดนี้ตอนล็อก") : "", " · เปลี่ยนไม่ได้")
+            : React.createElement("p", { className: "flex items-start gap-1.5 text-[11.5px] text-amber-300/90 mb-3 leading-snug" }, React.createElement(Icon, { name: "Clock", size: 13, className: "mt-0.5 shrink-0" }), err && !data ? "ยังโหลดรายการล็อกไม่ได้ · " : "", src !== "mix" ? "ยังไม่ล็อก แบบนี้จะล็อกพร้อมเลขเด็ดสำนักดังช่วง 23:00–00:00 น. คืนก่อนวันออกรางวัล" : "ยังไม่ล็อก ระบบจะล็อกให้เองภายในเที่ยงคืนก่อนวันออกรางวัล", src !== "mix" ? (tipsN ? ` · ตอนนี้มีเลขเด็ด ${tipsN} สำนักแล้ว` : " · ตอนนี้ยังไม่มีเลขเด็ดของงวดนี้") : "", " · ชุดด้านล่างเป็นตัวอย่างจากข้อมูลตอนนี้ ยังไม่นับคะแนน"),
         React.createElement("div", { className: `grid ${LUCKY_TARGETS.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-1.5 mb-3` }, LUCKY_TARGETS.map(x => React.createElement("button", { key: x.id, onClick: () => setT(x.id), className: `rounded-xl py-1.5 text-[12.5px] border transition ${t === x.id ? "chip-active" : "border-zinc-800 bg-zinc-900/60 text-zinc-400 active:bg-zinc-800"}` }, x.label))),
         React.createElement("p", { className: "text-[12px] text-zinc-400 mb-1.5" }, "ชุด 10 ตัว ", React.createElement("span", { className: "text-zinc-500" }, "· โอกาสราว ", b10.toFixed(T3 ? 1 : 0), "% ต่องวด")),
         set.length < 20 ? React.createElement("p", { className: "text-[12.5px] text-zinc-400 rounded-xl bg-zinc-900/60 border border-zinc-800 px-3 py-3 mb-3" }, "กำลังทดสอบผลงานทุกสูตรย้อนหลัง ", PERF_N, " งวด เพื่อคัดเลข...") : null,
@@ -363,7 +389,7 @@ function LuckySetsCard() {
         React.createElement("p", { className: "text-[12px] text-zinc-400 mb-1.5" }, "ชุด 20 ตัว = ชุด 10 ข้างต้น + อีก 10 ตัวนี้ ", React.createElement("span", { className: "text-zinc-500" }, "· โอกาสราว ", b20.toFixed(T3 ? 1 : 0), "% ต่องวด")),
         React.createElement("div", { className: "grid grid-cols-5 gap-1.5" }, set.slice(10, 20).map((n, i) => mark(numBox(n, false), i + 10))),
         React.createElement(ShareBar, { text: () => `🎯 ชุดลุ้นงวด ${fmtDate(next)} · ${tLabel} · ${{ mix: "สูตรผสม", perf: "ตามผลงานสูตร", combo: "คัด 2 วิธี", all3: "รวม 3 แบบ" }[src]}\nชุด 10 ตัว: ${shareNums(set.slice(0, 10), fmtN)}\nเพิ่มอีก 10 (ชุด 20): ${shareNums(set.slice(10, 20), fmtN)}` }),
-        React.createElement("p", { className: "text-[11px] text-zinc-500 mt-2 leading-snug" }, T3 ? "ชุด 3 ตัวกระจายเลขท้าย (ลงท้ายเดียวกันไม่เกิน 4 ตัว) · โต๊ดไม่ซ้ำกลุ่ม · ไม่เอาเลขตอง · " : null, src === "all3" ? `รวมชุด 20 ตัวของ สูตรผสม · ตามผลงาน · คัด 2 วิธี มาโหวต · กรอบทอง = อยู่ครบ 3 ชุด (${g3} ตัว) · กรอบฟ้า = อยู่ 2 ชุด (${g2 - g3} ตัว) · ที่เหลือเติมจากอันดับดีที่สุด · ระบบล็อกก่อนผลออกทุกงวด แล้วตรวจผลให้เอง` : src === "combo" ? `คัดเลขที่ติดอันดับดีทั้งใน "เลขที่ตรงกันในหลายสูตร" และ "เลขเด่นจากผลงานสูตร" (💎 ก่อน แล้ว ⭐) ถ้าไม่ครบ 20 ตัวเติมด้วยคะแนนรวมของ 2 วิธี · กรอบทอง = ผ่านทั้ง 2 วิธี (${passK} ตัว) · ไม่รวมเลขสำนักดัง · ระบบล็อกก่อนผลออกทุกงวด แล้วตรวจผลให้เอง` : src === "perf" ? `เลือกจากเลขเด่นตามผลงานสูตร: ถ่วงน้ำหนักแต่ละสูตรตามผลงานย้อนหลัง ${PERF_N} งวด (ไม่รวมสุ่มล้วน) · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เอง · ผลงานในอดีตไม่รับประกันงวดหน้า` : t === "back3" ? "3 ตัวท้าย = เลขท้าย 3 ตัว (ออก 2 รางวัลต่องวด ตรงตัวใดตัวหนึ่งก็นับถูก) · เลือกด้วยสูตรผสมผสาน 3 ตัว · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เอง" : t === "top3" ? "3 ตัวบน = 3 ตัวท้ายของรางวัลที่ 1 · เลือกด้วยสูตรผสมผสาน 3 ตัว · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เองเมื่อผลออก" : "2 ตัวบน = 2 ตัวท้ายของรางวัลที่ 1 · เลือกด้วยสูตรผสมผสาน (รวมคะแนนทุกสูตร) · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เองเมื่อผลออก"),
+        React.createElement("p", { className: "text-[11px] text-zinc-500 mt-2 leading-snug" }, T3 ? "ชุด 3 ตัวกระจายเลขท้าย (ลงท้ายเดียวกันไม่เกิน 4 ตัว) · โต๊ดไม่ซ้ำกลุ่ม · ไม่เอาเลขตอง · " : null, src === "all3" ? `รวมชุด 20 ตัวของ สูตรผสม · ตามผลงาน · คัด 2 วิธี มาโหวต · กรอบทอง = อยู่ครบ 3 ชุด (${g3} ตัว) · กรอบฟ้า = อยู่ 2 ชุด (${g2 - g3} ตัว) · ที่เหลือเติมจากอันดับดีที่สุด · ระบบล็อกก่อนผลออกทุกงวด แล้วตรวจผลให้เอง` : src === "combo" ? `คัดเลขที่ติดอันดับดีทั้งใน "เลขที่ตรงกันในหลายสูตร" และ "เลขเด่นจากผลงานสูตร" (💎 ก่อน แล้ว ⭐) ถ้าไม่ครบ 20 ตัวเติมด้วยคะแนนรวมของ 2 วิธี · กรอบทอง = ผ่านทั้ง 2 วิธี (${passK} ตัว) · รวมเลขเด็ดสำนักดังของงวดนี้ (ล็อกหลังเลขเด็ดออก) · ระบบล็อกก่อนผลออกทุกงวด แล้วตรวจผลให้เอง` : src === "perf" ? `เลือกจากเลขเด่นตามผลงานสูตร: ถ่วงน้ำหนักแต่ละสูตรตามผลงานย้อนหลัง ${PERF_N} งวด (ไม่รวมสุ่มล้วน) · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เอง · ผลงานในอดีตไม่รับประกันงวดหน้า` : t === "back3" ? "3 ตัวท้าย = เลขท้าย 3 ตัว (ออก 2 รางวัลต่องวด ตรงตัวใดตัวหนึ่งก็นับถูก) · เลือกด้วยสูตรผสมผสาน 3 ตัว · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เอง" : t === "top3" ? "3 ตัวบน = 3 ตัวท้ายของรางวัลที่ 1 · เลือกด้วยสูตรผสมผสาน 3 ตัว · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เองเมื่อผลออก" : "2 ตัวบน = 2 ตัวท้ายของรางวัลที่ 1 · เลือกด้วยสูตรผสมผสาน (รวมคะแนนทุกสูตร) · ระบบล็อกชุดก่อนผลออกทุกงวด แล้วตรวจผลให้เองเมื่อผลออก"),
         React.createElement("div", { className: "mt-4 pt-3 border-t border-zinc-800/80" },
             React.createElement("div", { className: "flex items-center justify-between mb-2" }, React.createElement("h3", { className: "text-[13.5px] font-semibold text-zinc-200 flex items-center gap-1.5" }, React.createElement(Icon, { name: "Trophy", size: 15, className: "text-yellow-300" }), "สกอร์บอร์ด"), React.createElement("span", { className: "text-[11px] text-zinc-500" }, (sinceK ? `เริ่มนับ ${fmtKey(sinceK)} · ${tLabel}` : tLabel) + (T3 && data && data.spreadSince ? ` · กระจายเลขตั้งแต่ ${fmtKey(data.spreadSince)}` : ""))),
             sc.n === 0 ? React.createElement("p", { className: "text-[12.5px] text-zinc-400 rounded-xl bg-zinc-900/60 border border-zinc-800 px-3 py-3 leading-snug" }, src !== "mix" ? "แบบนี้เริ่มนับตั้งแต่งวดแรกที่ล็อก · ยังไม่มีงวดที่ตรวจผล" : "ยังไม่มีงวดที่ตรวจผล · งวดแรกจะนับหลังผลออกบ่ายวันออกรางวัลของงวดที่ล็อกไว้") : React.createElement(React.Fragment, null,
@@ -1098,7 +1124,10 @@ function perfShareText(rows, count, mode, date) {
 function PerfPickCard({ count: e, mode: t = "2", L3: a }) {
     const n = useDraws();
     const s = useNextDraw();
-    const key = `${n.length}|${n[0] ? +n[0].date : 0}|${keyOf(s)}|${e}|${t}|${l3Key(a)}`;
+    const tipsAll = useTips();
+    const tDay = tipsAll && tipsAll.draws ? tipsAll.draws[keyOf(s)] : null;
+    const tTop = tipsTop(tDay, e, t);
+    const key = `${n.length}|${n[0] ? +n[0].date : 0}|${keyOf(s)}|${e}|${t}|${l3Key(a)}|${tTop ? tTop.pairs.length + ":" + tTop.nSrc : 0}`;
     const [res, setRes] = useState(null);
     const [all, setAll] = useState(false);
     const [openN, setOpenN] = useState(null);
@@ -1106,7 +1135,7 @@ function PerfPickCard({ count: e, mode: t = "2", L3: a }) {
     useEffect(() => {
         let alive = true;
         setAll(false); setOpenN(null);
-        const tm = setTimeout(() => { let r = null; try { r = perfRows(n, s, e, t, a); } catch (er) { r = null; } alive && setRes({ key, r }); }, 80);
+        const tm = setTimeout(() => { let r = null; try { r = perfRows(n, s, e, t, a, tTop); } catch (er) { r = null; } alive && setRes({ key, r }); }, 80);
         return () => { alive = false; clearTimeout(tm); };
     }, [key]);
     const ready = res && res.key === key;
@@ -1136,7 +1165,7 @@ function PerfPickCard({ count: e, mode: t = "2", L3: a }) {
     };
     return React.createElement("div", { className: "glass rounded-2xl p-4 fade-in", style: { boxShadow: "0 0 0 1px rgba(52,211,153,.22), 0 0 26px rgba(52,211,153,.06)" } },
         React.createElement(SectionTitle, { icon: "TrendingUp", className: "text-emerald-200" }, "เลขเด่นจากผลงานสูตร"),
-        React.createElement("p", { className: "text-[12px] text-zinc-500 -mt-1 mb-2 leading-snug" }, "รวมเลข", modeLabel(t), " ", e, " ชุดแรกของทุกสูตร งวด ", fmtDate(s), " · สูตรที่ผลงานย้อนหลัง ", PERF_N, " งวดดีกว่าได้น้ำหนักมากกว่า แล้วให้คะแนนตามอันดับ (ไม่รวมสุ่มล้วน)"),
+        React.createElement("p", { className: "text-[12px] text-zinc-500 -mt-1 mb-2 leading-snug" }, "รวมเลข", modeLabel(t), " ", e, " ชุดแรกของทุกสูตร งวด ", fmtDate(s), " · สูตรที่ผลงานย้อนหลัง ", PERF_N, " งวดดีกว่าได้น้ำหนักมากกว่า แล้วให้คะแนนตามอันดับ (ไม่รวมสุ่มล้วน)", tTop ? ` · รวมเลขเด็ด ${tTop.nSrc} สำนัก (น้ำหนักเท่าค่าสุ่ม)` : ""),
         !ready ? React.createElement("p", { className: "text-[12.5px] text-zinc-400 rounded-xl bg-zinc-900/60 border border-zinc-800 px-3 py-3" }, "กำลังทดสอบผลงานทุกสูตรย้อนหลัง ", PERF_N, " งวด...") :
         rows.length === 0 ? React.createElement("p", { className: "text-[12.5px] text-zinc-400" }, "ยังไม่มีข้อมูลพอสำหรับคำนวณ") :
         React.createElement("div", null,
@@ -1164,13 +1193,16 @@ function comboShareText(rows, count, mode, date) {
 function ComboPickCard({ count: e, mode: t = "2", L3: a }) {
     const n = useDraws();
     const s = useNextDraw();
-    const key = `${n.length}|${n[0] ? +n[0].date : 0}|${keyOf(s)}|${e}|${t}|${l3Key(a)}`;
+    const tipsAll = useTips();
+    const tDay = tipsAll && tipsAll.draws ? tipsAll.draws[keyOf(s)] : null;
+    const tTop = tipsTop(tDay, e, t);
+    const key = `${n.length}|${n[0] ? +n[0].date : 0}|${keyOf(s)}|${e}|${t}|${l3Key(a)}|${tTop ? tTop.pairs.length + ":" + tTop.nSrc : 0}`;
     const [res, setRes] = useState(null);
     const [openN, setOpenN] = useState(null);
     useEffect(() => {
         let alive = true;
         setOpenN(null);
-        const tm = setTimeout(() => { let r = null; try { r = comboRows(n, s, e, t, a); } catch (er) { r = null; } alive && setRes({ key, r }); }, 120);
+        const tm = setTimeout(() => { let r = null; try { r = comboRows(n, s, e, t, a, tTop); } catch (er) { r = null; } alive && setRes({ key, r }); }, 120);
         return () => { alive = false; clearTimeout(tm); };
     }, [key]);
     const ready = res && res.key === key;
@@ -1199,13 +1231,13 @@ function ComboPickCard({ count: e, mode: t = "2", L3: a }) {
     };
     return React.createElement("div", { className: "glass rounded-2xl p-4 fade-in", style: { boxShadow: "0 0 0 1px rgba(253,230,138,.25), 0 0 26px rgba(253,230,138,.07)" } },
         React.createElement(SectionTitle, { icon: "Gem", className: "text-yellow-200" }, "เลขคัดจาก 2 วิธี"),
-        React.createElement("p", { className: "text-[12px] text-zinc-500 -mt-1 mb-2 leading-snug" }, "เลข", modeLabel(t), " ที่ติดอันดับดีทั้งใน \"เลขที่ตรงกันในหลายสูตร\" และ \"เลขเด่นจากผลงานสูตร\" (", e, " ชุดแรกของแต่ละสูตร) งวด ", fmtDate(s)),
+        React.createElement("p", { className: "text-[12px] text-zinc-500 -mt-1 mb-2 leading-snug" }, "เลข", modeLabel(t), " ที่ติดอันดับดีทั้งใน \"เลขที่ตรงกันในหลายสูตร\" และ \"เลขเด่นจากผลงานสูตร\" (", e, " ชุดแรกของแต่ละสูตร) งวด ", fmtDate(s), tTop ? ` · รวมเลขเด็ด ${tTop.nSrc} สำนัก` : ""),
         !ready ? React.createElement("p", { className: "text-[12.5px] text-zinc-400 rounded-xl bg-zinc-900/60 border border-zinc-800 px-3 py-3" }, "กำลังเทียบ 2 วิธี...") :
         React.createElement("div", null,
             React.createElement("div", { className: "flex flex-wrap gap-1.5 mb-3" }, [2, 1].map(k => React.createElement("span", { key: k, className: "text-[11.5px] rounded-full px-2 py-0.5 border", style: { color: CB_LV[k].color, borderColor: CB_LV[k].bd, background: CB_LV[k].bg } }, CB_LV[k].icon, " ", CB_LV[k].name, " ", rows.filter(r => r.lv === k).length))),
             picked.length ? React.createElement("div", { className: "space-y-1.5" }, picked.map(r => row(r))) :
                 React.createElement("div", null, React.createElement("p", { className: "text-[12.5px] text-amber-200/90 rounded-xl bg-amber-500/5 border border-amber-400/30 px-3 py-2 mb-2" }, "งวดนี้ไม่มีเลขที่ผ่านทั้ง 2 วิธี · ด้านล่างคือเลขคะแนนรวมใกล้เคียงที่สุด"), React.createElement("div", { className: "space-y-1.5" }, near.map(r => row(r, true)))),
-            React.createElement("p", { className: "text-[11.5px] text-zinc-500 mt-2 leading-snug" }, "💎 คัดพิเศษ = 🔥 ทั้งสองวิธี หรือ 🔥 วิธีหนึ่ง + ✅ อีกวิธี · ⭐ คัดรอง = ✅ ทั้งสองวิธี · คะแนนรวม = คะแนนของ 2 วิธีเทียบกับตัวสูงสุด · ไม่รวมเลขสำนักดัง · แตะเลขเพื่อดูรายละเอียด"),
+            React.createElement("p", { className: "text-[11.5px] text-zinc-500 mt-2 leading-snug" }, "💎 คัดพิเศษ = 🔥 ทั้งสองวิธี หรือ 🔥 วิธีหนึ่ง + ✅ อีกวิธี · ⭐ คัดรอง = ✅ ทั้งสองวิธี · คะแนนรวม = คะแนนของ 2 วิธีเทียบกับตัวสูงสุด · รวมเลขเด็ดสำนักดังเมื่อมีของงวดนี้ · แตะเลขเพื่อดูรายละเอียด"),
             React.createElement(ShareBar, { text: () => comboShareText(rows, e, t, s), className: "mt-3" }),
             S.length > 0 && React.createElement("button", { onClick: save, disabled: saved, className: `mt-2 w-full flex items-center justify-center gap-2 rounded-xl py-3 text-[13.5px] border transition ${saved ? "border-emerald-400/40 text-emerald-200 bg-emerald-400/5" : "border-violet-400/50 text-violet-100 bg-violet-500/10 active:scale-[.98]"}` }, React.createElement(Icon, { name: saved ? "CheckCircle2" : "BookOpen", size: 17 }), saved ? 'บันทึกแล้ว · ดูผลได้ในแท็บ "ของฉัน"' : `บันทึกเลขคัด (${S.length} เลข) ไว้ตรวจภายหลัง`),
             React.createElement("p", { className: "text-[11px] text-zinc-500 mt-3" }, "ทั้งสองวิธีใช้ผลย้อนหลังชุดเดียวกัน เลขที่ผ่านทั้งคู่ไม่ได้มีโอกาสออกมากกว่าเลขอื่น · เพื่อความบันเทิง")));
