@@ -13,8 +13,8 @@
  },
  "oil": {
   "source": "บางจาก",
-  "effective": "ราคามีผล ณ วันที่ 26 พ.ย. 69 เวลา 05.00 น.",
-  "announced": "25/11/2569 20:15",
+  "effective": "ราคามีผล ณ วันที่ 3 ธ.ค. 69 เวลา 05.00 น.",
+  "announced": "02/12/2569 20:00",
   "items": [
    {
     "name": "ดีเซล",
@@ -28,37 +28,37 @@
    {
     "name": "แก๊สโซฮอล์ 95",
     "src": "แก๊สโซฮอล์ 95 S EVO",
-    "yesterday": 38.14,
+    "yesterday": 37.44,
     "today": 37.44,
-    "tomorrow": 37.44,
-    "dTomorrow": 0,
-    "dYesterday": -0.7
+    "tomorrow": 38.19,
+    "dTomorrow": 0.75,
+    "dYesterday": 0
    },
    {
     "name": "แก๊สโซฮอล์ 91",
     "src": "แก๊สโซฮอล์ 91 S EVO",
-    "yesterday": 37.77,
+    "yesterday": 37.07,
     "today": 37.07,
-    "tomorrow": 37.07,
-    "dTomorrow": 0,
-    "dYesterday": -0.7
+    "tomorrow": 37.82,
+    "dTomorrow": 0.75,
+    "dYesterday": 0
    },
    {
     "name": "E20",
     "src": "แก๊สโซฮอล์ E20 S EVO",
-    "yesterday": 30.1,
+    "yesterday": 29.6,
     "today": 29.6,
     "tomorrow": 29.6,
     "dTomorrow": 0,
-    "dYesterday": -0.5
+    "dYesterday": 0
    },
    {
     "name": "E85",
     "src": "แก๊สโซฮอล์ E85 S EVO",
     "yesterday": 30.63,
     "today": 30.63,
-    "tomorrow": 30.63,
-    "dTomorrow": 0,
+    "tomorrow": 31.38,
+    "dTomorrow": 0.75,
     "dYesterday": 0
    },
    {
@@ -111,5 +111,5 @@
    "VND": 1.3116
   }
  },
- "checkedAt": "2026-12-02T11:50:27.319Z"
+ "checkedAt": "2026-12-02T18:11:35.209Z"
 }
