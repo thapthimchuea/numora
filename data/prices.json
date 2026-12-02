@@ -29,19 +29,19 @@
     "name": "แก๊สโซฮอล์ 95",
     "src": "แก๊สโซฮอล์ 95 S EVO",
     "yesterday": 37.44,
-    "today": 37.44,
+    "today": 38.19,
     "tomorrow": 38.19,
-    "dTomorrow": 0.75,
-    "dYesterday": 0
+    "dTomorrow": 0,
+    "dYesterday": 0.75
    },
    {
     "name": "แก๊สโซฮอล์ 91",
     "src": "แก๊สโซฮอล์ 91 S EVO",
     "yesterday": 37.07,
-    "today": 37.07,
+    "today": 37.82,
     "tomorrow": 37.82,
-    "dTomorrow": 0.75,
-    "dYesterday": 0
+    "dTomorrow": 0,
+    "dYesterday": 0.75
    },
    {
     "name": "E20",
@@ -56,10 +56,10 @@
     "name": "E85",
     "src": "แก๊สโซฮอล์ E85 S EVO",
     "yesterday": 30.63,
-    "today": 30.63,
+    "today": 31.38,
     "tomorrow": 31.38,
-    "dTomorrow": 0.75,
-    "dYesterday": 0
+    "dTomorrow": 0,
+    "dYesterday": 0.75
    },
    {
     "name": "ดีเซล B20",
@@ -111,5 +111,5 @@
    "VND": 1.3116
   }
  },
- "checkedAt": "2026-12-02T18:11:35.209Z"
+ "checkedAt": "2026-12-02T22:33:11.189Z"
 }
