@@ -181,6 +181,25 @@ console.log('ตรวจแหล่งข้อมูล GLO (งวดล่�
 const latest = await tryIt('GLO getLatestLottery', gloLatest);
 if (latest !== undefined) anySourceOk = true;
 
+// ===== งวดเลื่อน/งวดพิเศษ (เช่น เลื่อนจาก 16 → 17 ธ.ค.) =====
+// ตารางข้างบนเดาวันจากปฏิทินปกติ ถ้า GLO รายงานงวดล่าสุดที่ไม่อยู่ในตาราง ให้รับงวดนั้นด้วย
+// และย้ายชุดที่ล็อกไว้ของงวดตามตาราง (ที่ไม่มีผล) ไปผูกกับงวดที่ออกจริง เพื่อให้สกอร์บอร์ดตรวจผลได้
+if (latest && latest.d > cursor && latest.d <= today && !known.has(latest.d) && !due.includes(latest.d)) {
+  // งวดตามตารางที่ถูกเลื่อน = งวดตามตารางตัวสุดท้ายก่อนงวดที่ออกจริง (งวดก่อนหน้านั้นยังตามหาผลตามปกติ)
+  const before = due.filter(k => k < latest.d), replaced = before.length ? before[before.length - 1] : null;
+  console.log(`พบงวดที่ไม่อยู่ในตาราง (งวดเลื่อน/งวดพิเศษ): ${latest.d}` + (replaced ? ` · แทนงวดตามตาราง ${replaced}` : ''));
+  const keep = due.filter(k => k !== replaced && k !== latest.d);
+  due.length = 0; due.push(...[...keep, latest.d].sort());
+  if (replaced && !DRY) remapDraw(replaced, latest.d);
+}
+function remapDraw(from, to) {
+  const move = (file, fn) => { try { const j = JSON.parse(readFileSync(file, 'utf8')); if (fn(j)) { writeFileSync(file, file.endsWith('picks.json') ? JSON.stringify(j, null, 1) + '\n' : JSON.stringify(j, null, 1) + '\n'); console.log(`  ย้าย ${from} → ${to} ใน ${file}`); } } catch (e) { console.log(`  ข้าม ${file}: ${e.message}`); } };
+  const movePicks = j => { const a = j.picks || []; if (a.some(p => p.d === to)) return false; const p = a.find(p => p.d === from); if (!p) return false; p.d = to; p.movedFrom = from; a.sort((x, y) => x.d.localeCompare(y.d)); return true; };
+  move('data/picks.json', movePicks);
+  move('data/formulas.json', movePicks);
+  move('data/tips.json', j => { if (!j.draws || !j.draws[from] || j.draws[to]) return false; j.draws[to] = { ...j.draws[from], movedFrom: from }; return true; });
+}
+
 for (const k of due) {
   console.log(`งวด ${k}`);
   const results = [];
