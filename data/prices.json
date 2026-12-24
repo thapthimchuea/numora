@@ -1,15 +1,15 @@
 {
  "gold": {
-  "at": "2026-12-24T09:51:00",
-  "seq": 4,
-  "barBuy": 58350,
-  "barSell": 58550,
-  "ornBase": 57183.52,
-  "ornSell": 59350,
-  "chgPrev": 50,
-  "chgDay": 350,
-  "spot": 3631,
-  "usd": 34.06
+  "at": "2026-12-24T14:03:00",
+  "seq": 12,
+  "barBuy": 58550,
+  "barSell": 58750,
+  "ornBase": 57380.6,
+  "ornSell": 59550,
+  "chgPrev": -50,
+  "chgDay": 550,
+  "spot": 3654,
+  "usd": 4
  },
  "oil": {
   "source": "บางจาก",
@@ -111,5 +111,5 @@
    "VND": 1.307
   }
  },
- "checkedAt": "2026-12-24T03:12:50.460Z"
+ "checkedAt": "2026-12-24T07:12:30.735Z"
 }
